@@ -8,8 +8,23 @@ export function gridRevision({ preview, alt, edited }) {
   return JSON.stringify([mediaKey(preview), alt, edited]);
 }
 
+export function matchesGridRevision(saved, tile) {
+  if (!saved) return false;
+  if (saved === gridRevision(tile)) return true;
+  try {
+    const [path, alt, edited] = JSON.parse(saved);
+    // Responsive Instagram covers can use different crop paths for the same file.
+    const file = typeof path === 'string' && path.split('/').at(-1);
+    return /^\d+(?:_\d+)+_n\.(?:jpg|webp)$/.test(file)
+      && file === mediaKey(tile.preview).split('/').at(-1)
+      && alt === tile.alt && edited === tile.edited;
+  } catch {
+    return false;
+  }
+}
+
 export async function postRevision(post) {
-  if (!post.images.length || post.captionSource !== 'post heading') return null;
+  if (!post.images.length || !['post heading', 'highlight viewer'].includes(post.captionSource)) return null;
   const media = post.images.map(photo => mediaKey(photo.url));
   if (media.some(path => !path)) return null;
   const input = new TextEncoder().encode(JSON.stringify([post.caption, media, post.isVideo, post.editedAt || null]));

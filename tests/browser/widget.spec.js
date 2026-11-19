@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { readHighlightPage } from '../../extension/highlights.js';
 import { readPostPage } from '../../extension/collector.js';
 import { compressImage } from '../../extension/compress.js';
 import { ANALYSIS_POLICY_VERSION, parseModelAnalysis } from '../../src/analysis-contract.js';
@@ -294,4 +295,67 @@ test('a stale local API prompts a restart before trying to collect photos', asyn
   await expect(widget.getByRole('alert')).toContainText('Stop and restart it with npm run api');
   expect(await page.evaluate(() => requests)).not.toContain('COLLECT_POST');
   expect(await page.evaluate(() => requests)).not.toContain('START_ANALYSIS');
+});
+
+test('Highlight collector reads visible slides and stops at the next Highlight', async ({ page }) => {
+  const imageURL = 'https://img.cdninstagram.com/';
+  const viewer = `<main>
+    <img alt="Profile picture" src="${imageURL}avatar.jpg" width="40" height="40" />
+    <img src="${imageURL}preview.jpg" style="position:fixed;left:15px;top:50px;width:180px;height:240px" />
+    <img id="active" src="${imageURL}hike.jpg" style="position:fixed;left:calc(50% - 140px);top:40px;width:280px;height:500px" />
+    <button aria-label="Next story">Next</button>
+  </main><script>
+    document.querySelector('button').onclick = () => {
+      const image = document.querySelector('#active');
+      if (image.src.endsWith('/hike.jpg')) image.src = '${imageURL}garden.jpg';
+      else {
+        history.pushState({}, '', '/stories/highlights/456/');
+        image.src = '${imageURL}outside-request.jpg';
+      }
+    };
+  </script>`;
+  await page.route('https://www.instagram.com/**', route => route.fulfill({ contentType: 'text/html', body: viewer }));
+  await page.route('https://img.cdninstagram.com/**', route => route.fulfill({ contentType: 'image/png', body: Buffer.from(IMAGE.split(',')[1], 'base64') }));
+  await page.goto('https://www.instagram.com/stories/highlights/123/');
+  const result = await page.evaluate(readHighlightPage, { id: '123', maxPhotos: 5 });
+  expect(result.images.map(image => image.url)).toEqual([imageURL + 'hike.jpg', imageURL + 'garden.jpg']);
+  expect(result.captionSource).toBe('highlight viewer');
+});
+
+test('Scan highlights uses visible profile links, sends capped images, and saves the findings locally', async ({ page }) => {
+  const html = profileHTML.replace('</header>', '</header><div><a href="/stories/highlights/123/">Outdoors</a><a href="/stories/highlights/123/?duplicate=1">Duplicate</a><a href="https://elsewhere.test/stories/highlights/1234/">Other site</a><a href="/stories/highlights/456/" aria-hidden="true">Hidden</a></div>');
+  await page.route('https://www.instagram.com/**', route => route.fulfill({ contentType: 'text/html', body: html }));
+  await page.goto('https://www.instagram.com/sample/');
+  await page.evaluate(image => {
+    window.requests = [];
+    window.chrome = {
+      runtime: { sendMessage: async message => {
+        window.requests.push(message);
+        switch (message.type) {
+          case 'HEALTH': return { configured: true, publisher: 'sample' };
+          case 'COLLECT_HIGHLIGHT': return { caption: '', captionSource: 'highlight viewer', images: [{ url: 'https://img.cdninstagram.com/hike.jpg' }], warnings: [], isVideo: false };
+          case 'FETCH_IMAGE': return { dataUrl: image, originalBytes: 100 };
+          case 'ANALYSIS_STATUS': return { state: 'done', result: { analysis: { posts: [{ index: 1, observation: 'Shared a forest hike.', signal: 'supportive', evidence: 'Forest trail', confidence: 'high' }] } } };
+          default: return {};
+        }
+      } },
+      storage: { local: { get: async () => ({}) } },
+    };
+  }, IMAGE);
+  await page.addScriptTag({ content: await readFile('dist/chromium/content.js', 'utf8') });
+  const widget = page.locator('evergreen-profile-widget');
+  expect(await page.evaluate(() => requests.some(request => request.type === 'COLLECT_HIGHLIGHT'))).toBe(false);
+  await widget.getByRole('button', { name: 'Scan highlights', exact: true }).click();
+  await expect(widget.getByText('Outdoors · Shared a forest hike.')).toBeVisible();
+  await expect(widget.getByRole('link', { name: 'Saved to journal' })).toBeVisible();
+  await expect(widget.getByRole('button', { name: 'Review & share photos' })).toHaveCount(0);
+  const result = await page.evaluate(() => ({
+    collected: requests.filter(request => request.type === 'COLLECT_HIGHLIGHT'),
+    sent: requests.find(request => request.type === 'START_ANALYSIS').posts,
+    saved: requests.find(request => request.type === 'SAVE_PROFILE').profile,
+  }));
+  expect(result.collected).toEqual([{ type: 'COLLECT_HIGHLIGHT', url: 'https://www.instagram.com/stories/highlights/123/', maxPhotos: 5 }]);
+  expect(result.sent[0].images[0]).toMatch(/^data:image\/jpeg;base64,/);
+  expect(result.saved.posts[0]).toMatchObject({ sourceType: 'highlight', highlightTitle: 'Outdoors', publishedDate: null });
+  expect(result.saved.posts[0]).not.toHaveProperty('images');
 });

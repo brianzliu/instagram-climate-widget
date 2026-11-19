@@ -1,7 +1,8 @@
 import { profileFromDocument, gridPosts } from './collector.js';
+import { profileHighlights } from './highlights.js';
 import { compressImage } from './compress.js';
 import { datedActions } from '../src/widget-dates.js';
-import { gridRevision, postRevision } from '../src/post-revision.js';
+import { gridRevision, matchesGridRevision, postRevision } from '../src/post-revision.js';
 import styles from './widget.css';
 import grassLogo from '../assets/icons/icon48.png';
 import { MAX_ANALYSIS_PHOTOS, MAX_PHOTOS_PER_POST, MAX_PROFILE_POSTS } from '../src/analysis-limits.js';
@@ -89,8 +90,11 @@ function render() {
   if (result) return showResults(result);
   const shared = actionList(sharedActions());
   shell(`${shared ? `<div class="action-scroll">${shared}</div>` : ''}
-    <button class="primary" id="analyze" ${busy ? 'disabled' : ''}>${busy ? '<span class="spinner"></span>Scanning…' : 'Scan posts'}</button>`);
-  shadow.getElementById('analyze')?.addEventListener('click', analyze);
+    <button class="primary" id="analyze" ${busy ? 'disabled' : ''}>${busy ? '<span class="spinner"></span>Scanning…' : 'Scan posts'}</button>
+    <button class="secondary highlight-scan" id="highlights" ${busy ? 'disabled' : ''}>Scan highlights</button>
+    <p class="highlight-note">Instagram may count opened Highlights as views.</p>`);
+  shadow.getElementById('analyze')?.addEventListener('click', () => analyze());
+  shadow.getElementById('highlights')?.addEventListener('click', () => analyze(true));
 }
 
 function updateMarkers() {
@@ -101,7 +105,8 @@ function updateMarkers() {
   const active = new Set();
   if (profile) for (const tile of gridPosts(document, Infinity)) {
     const record = saved.get(tile.url);
-    if (changedPosts.has(tile.url) || !record?.finding || record.finding.signal === 'notAnalyzed' || !record.post.gridRevision || record.post.gridRevision !== gridRevision(tile)) continue;
+    if (changedPosts.has(tile.url) || !record?.finding || record.finding.signal === 'notAnalyzed'
+      || record.post.stale || !matchesGridRevision(record.post.gridRevision, tile)) continue;
     active.add(tile.link);
     const label = `Last scan: ${record.finding.observation}`;
     let marker = markers.get(tile.link);
@@ -117,6 +122,7 @@ function updateMarkers() {
     }
     if (marker.element.getAttribute('aria-label') !== label) marker.element.setAttribute('aria-label', label);
     if (!marker.element.hasAttribute('role')) marker.element.setAttribute('role', 'img');
+    if (marker.element.parentNode !== tile.link) tile.link.append(marker.element);
   }
   for (const [link, { element, originalPosition }] of markers) {
     if (active.has(link)) continue;
@@ -131,13 +137,14 @@ function showProgress(label, completed, total = 10) {
   shell(`<p aria-live="polite"><span class="spinner"></span>${escape(label)}</p><div class="progress"><i style="width:${Math.min(100, completed / total * 100)}%"></i></div><button class="secondary" id="cancel">Cancel collection</button>`);
   shadow.getElementById('cancel')?.addEventListener('click', () => { canceled = true; message({ type: 'CANCEL_CAPTURE' }).catch(() => {}); });
 }
-function showError(error) {
+function showError(error, highlight = false) {
   if (!shadow) return;
-  shell(`<p class="error" role="alert">${escape(error.message || error)}</p><button class="primary" id="retry">Try again</button>`);
-  shadow.getElementById('retry')?.addEventListener('click', analyze);
+  shell(`<p class="error" role="alert">${escape(error.message || error)}</p><button class="primary" id="retry">Try again</button><button class="text-link highlight-scan" id="back-to-scan">Back</button>`);
+  shadow.getElementById('retry')?.addEventListener('click', () => analyze(highlight));
+  shadow.getElementById('back-to-scan')?.addEventListener('click', render);
 }
 
-async function analyze() {
+async function analyze(highlight = false) {
   if (busy) return;
   keepWidgetOpen();
   busy = true;
@@ -160,7 +167,7 @@ async function analyze() {
     if (health.configured && olderPhotoLimit) {
       throw new Error('The local API is using an older photo limit. Stop and restart it with npm run api, then scan again.');
     }
-    shareEnabled = health.publisher === username.toLowerCase();
+    shareEnabled = !highlight && health.publisher === username.toLowerCase();
     if (health.community) {
       const shared = await message({ type: 'COMMUNITY_PROFILE', username }).catch(() => null);
       stillHere();
@@ -169,21 +176,28 @@ async function analyze() {
     if (!health.configured && !sharedProfile?.posts?.length && !previous?.posts?.some(post => post.revision)) {
       throw new Error('Add OPENROUTER_API_KEY to .env, then restart npm run api.');
     }
-    const profileScroll = window.scrollY;
-    window.scrollTo({ top: 0, behavior: 'instant' });
-    await new Promise(resolve => setTimeout(resolve, 350));
-    stillHere();
-    let posts = gridPosts(document);
-    for (let i = 0; posts.length < MAX_PROFILE_POSTS && i < 4; i++) {
-      showProgress(`Loading grid · ${posts.length} posts found…`, 0);
-      window.scrollBy({ top: 700, behavior: 'instant' });
-      await new Promise(resolve => setTimeout(resolve, 1000));
+    let posts;
+    if (highlight) {
+      posts = profileHighlights(document);
+    } else {
+      const profileScroll = window.scrollY;
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      await new Promise(resolve => setTimeout(resolve, 350));
       stillHere();
-      const seen = new Set(posts.map(post => post.url));
-      posts = [...posts, ...gridPosts(document).filter(post => !seen.has(post.url))].slice(0, MAX_PROFILE_POSTS);
+      posts = gridPosts(document);
+      for (let i = 0; posts.length < MAX_PROFILE_POSTS && i < 4; i++) {
+        showProgress(`Loading grid · ${posts.length} posts found…`, 0);
+        window.scrollBy({ top: 700, behavior: 'instant' });
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        stillHere();
+        const seen = new Set(posts.map(post => post.url));
+        posts = [...posts, ...gridPosts(document).filter(post => !seen.has(post.url))].slice(0, MAX_PROFILE_POSTS);
+      }
+      window.scrollTo({ top: profileScroll, behavior: 'instant' });
     }
-    window.scrollTo({ top: profileScroll, behavior: 'instant' });
-    if (!posts.length) throw new Error('No accessible posts found on this profile.');
+    if (!posts.length) throw new Error(highlight
+      ? 'No accessible Highlight links found on this profile.'
+      : 'No accessible posts found on this profile.');
     const local = new Map(historical);
     for (const [i, post] of (previous?.posts || []).entries()) {
       local.set(post.url, { post, finding: previous.analysis.posts.find(finding => finding.index === i + 1) });
@@ -193,10 +207,10 @@ async function analyze() {
     let originalBytes = 0, compressedBytes = 0, photosCollected = 0, reused = 0;
     for (const [i, tile] of posts.entries()) {
       stillHere();
-      showProgress(`Checking post ${i + 1} of ${posts.length}…`, i, posts.length);
+      showProgress(`Checking ${highlight ? 'Highlight' : 'post'} ${i + 1} of ${posts.length}…`, i, posts.length);
       let data;
       const photoBudget = Math.min(MAX_PHOTOS_PER_POST, MAX_ANALYSIS_PHOTOS - photosCollected);
-      try { data = await message({ type: 'COLLECT_POST', url: tile.url, maxPhotos: photoBudget }); }
+      try { data = await message({ type: highlight ? 'COLLECT_HIGHLIGHT' : 'COLLECT_POST', url: tile.url, maxPhotos: photoBudget }); }
       catch (e) { stillHere(); data = { caption: '', captionSource: 'missing', images: [], warnings: [e.message], isVideo: false }; }
       const revision = await postRevision({ ...data, images: data.images.slice(0, photoBudget) });
       stillHere();
@@ -243,6 +257,7 @@ async function analyze() {
       }
       const publication = [data, saved?.post, published].find(post => post?.publishedAt || post?.publishedDate) || data;
       collected.push({
+        ...(highlight ? { sourceType: 'highlight', highlightTitle: tile.title } : {}),
         url: tile.url, revision: finding || (images.length > 0 && images.length === Math.min(photoBudget, data.images.length)) ? revision : null,
         gridRevision: key, caption: data.caption, captionSource: data.captionSource,
         publishedAt: publication.publishedAt || null, publishedDate: publication.publishedDate || null,
@@ -250,7 +265,7 @@ async function analyze() {
       });
     }
     stillHere();
-    if (!pending.length && !reused) throw new Error('No photos or captions could be read. Check Instagram permissions.');
+    if (!pending.length && !reused) throw new Error(highlight ? 'No readable images found in these Highlights.' : 'No photos or captions could be read. Check Instagram permissions.');
     let response;
     if (pending.length && health.configured) {
       const uploads = pending.map(i => collected[i]);
@@ -291,7 +306,7 @@ async function analyze() {
       warnings: collected.flatMap((p, i) => p.warnings.map(w => `Post ${i + 1}: ${w}`)),
     };
     const next = {
-      id: crypto.randomUUID(), username, analyzedAt: new Date().toISOString(), analysis,
+      id: crypto.randomUUID(), username, sourceType: highlight ? 'highlight' : 'post', analyzedAt: new Date().toISOString(), analysis,
       model: response?.model || previous?.model || null, coverage,
       posts: collected.map(({ images, ...post }) => ({ ...post, photoCount: images.length })),
     };
@@ -305,7 +320,7 @@ async function analyze() {
     stillHere();
     // Retain fresh photos only for an explicit, reviewed export on this page.
     const candidates = new Map(shareCandidates.map(post => [post.id, post]));
-    shareCandidates = shareEnabled ? positive.flatMap(finding => {
+    shareCandidates = shareEnabled && !highlight ? positive.flatMap(finding => {
       const post = collected[finding.index - 1];
       const [, kind, id] = /\/(p|reel)\/([\w-]+)\/$/.exec(post.url);
       if (!post.revision || shared.get(post.url)?.revision === post.revision) return [];
@@ -320,7 +335,7 @@ async function analyze() {
   } catch (e) {
     if (scanContext === context) {
       if (canceled) { busy = false; render(); }
-      else showError(e);
+      else showError(e, highlight);
     }
   } finally {
     busy = false;
@@ -329,14 +344,17 @@ async function analyze() {
 }
 
 function showResults(data) {
+  const highlight = data.sourceType === 'highlight';
   const findings = (data.analysis.posts || []).flatMap(finding => {
     const source = data.posts[finding.index - 1];
     if (!source || source.stale || !['supportive', 'higherImpact'].includes(finding.signal) || !finding.observation?.trim()) return [];
-    return [{ text: finding.observation.trim(), source, nudge: finding.signal === 'higherImpact' }];
+    return [{ text: source.highlightTitle ? `${source.highlightTitle} · ${finding.observation.trim()}` : finding.observation.trim(), source, nudge: finding.signal === 'higherImpact' }];
   });
   const dated = datedActions(findings);
   const firstNudge = dated.find(action => action.nudge);
   const actions = actionList(dated.filter(action => !action.nudge || action === firstNudge));
+  const missing = data.analysis.posts.filter(finding => finding.signal === 'notAnalyzed').length;
+  const item = highlight ? 'Highlight' : 'post';
   const journalUrl = api.runtime.getURL?.('index.html#journal') || '#journal';
   const footer = `<div class="result-actions">
     <button class="refresh-button" id="again" aria-label="Scan for changes" title="Scan for changes">↻</button>
@@ -344,8 +362,11 @@ function showResults(data) {
       ? `<a class="saved-state" id="journal" href="${escape(journalUrl)}"><span aria-hidden="true">✓ </span>Saved to journal <span aria-hidden="true">↗</span></a>`
       : '<button class="text-link" id="save">Retry saving to journal</button>'}
   </div>`;
-  shell(`${actions ? `<div class="action-scroll">${actions}</div>` : '<p class="empty-result">No clear climate actions in these posts.</p>'}
-    ${shareCandidates.length ? '<button class="secondary" id="review-share">Review & share photos</button>' : ''}`, footer);
+  shell(`${actions ? `<div class="action-scroll">${actions}</div>` : `<p class="empty-result">No clear climate actions in these ${highlight ? 'Highlights' : 'posts'}.</p>`}
+    ${missing ? `<p role="status">${missing} ${item}${missing === 1 ? '' : 's'} still need analysis. Scan for changes to retry.</p>` : ''}
+    ${shareCandidates.length ? '<button class="secondary" id="review-share">Review & share photos</button>' : ''}
+    <button class="secondary highlight-scan" id="other-scan">Scan ${highlight ? 'posts' : 'highlights'}</button>
+    ${highlight ? '' : '<p class="highlight-note">Instagram may count opened Highlights as views.</p>'}`, footer);
 
   shadow.getElementById('journal')?.addEventListener('click', event => {
     event.preventDefault();
@@ -364,7 +385,8 @@ function showResults(data) {
     }
   });
   shadow.getElementById('plan')?.addEventListener('click', () => message({ type: 'OPEN_JOURNAL', view: 'plans' }).catch(showError));
-  shadow.getElementById('again')?.addEventListener('click', analyze);
+  shadow.getElementById('again')?.addEventListener('click', () => analyze(highlight));
+  shadow.getElementById('other-scan')?.addEventListener('click', () => analyze(!highlight));
   shadow.getElementById('review-share')?.addEventListener('click', reviewShare);
 }
 
@@ -516,7 +538,7 @@ const observer = new MutationObserver(mutations => {
   if (pending || mutations.every(m => m.target === host || host?.contains(m.target))) return;
   pending = true; setTimeout(() => { pending = false; mount(); }, 350);
 });
-observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: ['src', 'alt', 'aria-label'] });
+observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: ['src', 'srcset', 'sizes', 'alt', 'aria-label'] });
 window.addEventListener('scroll', positionWidget, { passive: true }); window.addEventListener('resize', positionWidget);
 api.storage.onChanged?.addListener((changes, area) => {
   const personal = changes['evergreen:personal:v1'];

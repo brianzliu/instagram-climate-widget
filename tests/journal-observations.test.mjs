@@ -40,3 +40,16 @@ test('existing saved profiles migrate into dated observations without inventing 
   const next = mergeProfileIntoJournal({ observations: [old] }, corrected);
   assert.equal(journalObservations(next).find(p => p.id === 'instagram:old').date, '2025-04-02');
 });
+
+test('the journal keeps Highlights and grid posts separate when they have the same ID', () => {
+  const grid = { id: 'grid-scan', username: 'sample', posts: [{ url: 'https://www.instagram.com/p/123/' }],
+    analysis: { posts: [{ index: 1, signal: 'supportive' }] } };
+  const highlight = { id: 'highlight-scan', username: 'sample', posts: [{ url: 'https://www.instagram.com/stories/highlights/123/', highlightTitle: 'Outdoors' }],
+    analysis: { posts: [{ index: 1, signal: 'supportive' }] } };
+  const journal = mergeProfileIntoJournal(mergeProfileIntoJournal(blankJournal(), grid), highlight);
+  const observations = journalObservations(journal);
+  assert.equal(observations.length, 2);
+  assert.match(observations.find(post => post.sourceType === 'highlight').id, /^instagram:highlight-/);
+  assert.equal(observations.find(post => post.sourceType === 'highlight').highlightTitle, 'Outdoors');
+  assert.equal(journal.actions.length, 0);
+});

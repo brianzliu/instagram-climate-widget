@@ -1,3 +1,4 @@
+import { instagramHighlightId } from './instagram-highlight.js';
 import { dateKey } from './domain.js';
 
 function validDay(value) {
@@ -14,9 +15,12 @@ export function observationDate(post) {
 function entriesForProfile(profile) {
   return (profile.posts || []).map((post, i) => {
     const match = /^https:\/\/(?:www\.)?instagram\.com\/(?:[\w.]+\/)?(?:p|reel)\/([\w-]+)\/?$/.exec(post.url || '');
-    if (!match) return null;
+    const highlightId = instagramHighlightId(post.url);
+    if (!match && !highlightId) return null;
     return {
-      id: `instagram:${match[1]}`, username: profile.username, url: post.url,
+      id: highlightId ? `instagram:highlight-${highlightId}` : `instagram:${match[1]}`,
+      username: profile.username, url: post.url,
+      ...(highlightId ? { sourceType: 'highlight', highlightTitle: post.highlightTitle || 'Highlight' } : {}),
       revision: post.revision || null, gridRevision: post.gridRevision || null,
       caption: post.caption || '', photoCount: post.photoCount || 0,
       publishedAt: typeof post.publishedAt === 'string' && !Number.isNaN(Date.parse(post.publishedAt)) ? post.publishedAt : null,

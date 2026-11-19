@@ -1,4 +1,6 @@
 import { communityRoute, profileName } from '../src/community-routes.js';
+import { instagramHighlightId } from '../src/instagram-highlight.js';
+import { readHighlightPage } from './highlights.js';
 import { readPostPage } from './collector.js';
 import { MAX_PHOTOS_PER_POST } from '../src/analysis-limits.js';
 import { blankJournal, demoJournal } from '../src/domain.js';
@@ -46,14 +48,15 @@ function waitForTab(tabId) {
   });
 }
 
-async function collectPost(url, ownerId, requestedPhotos = MAX_PHOTOS_PER_POST) {
-  if (!POST_URL.test(url)) throw new Error('Invalid Instagram post URL.');
+async function collectPost(url, ownerId, requestedPhotos = MAX_PHOTOS_PER_POST, highlight = false) {
+  const id = highlight ? instagramHighlightId(url) : null;
+  if (highlight ? !id || url !== `https://www.instagram.com/stories/highlights/${id}/` : !POST_URL.test(url)) throw new Error('Invalid Instagram post URL.');
   if (captures.has(ownerId)) throw new Error('A post is already being read.');
   const tab = await api.tabs.create({ url, active: false }); captures.set(ownerId, tab.id);
   try {
     await waitForTab(tab.id);
     const maxPhotos = Number.isInteger(requestedPhotos) ? Math.max(1, Math.min(MAX_PHOTOS_PER_POST, requestedPhotos)) : MAX_PHOTOS_PER_POST;
-    const results = await api.scripting.executeScript({ target: { tabId: tab.id }, func: readPostPage, args: [{ maxPhotos }] });
+    const results = await api.scripting.executeScript({ target: { tabId: tab.id }, func: highlight ? readHighlightPage : readPostPage, args: [{ maxPhotos, id }] });
     if (!results[0]?.result) throw new Error('Could not read this post.');
     return results[0].result;
   } finally { captures.delete(ownerId); await api.tabs.remove(tab.id).catch(() => {}); }
@@ -104,7 +107,9 @@ async function handle(message, sender) {
   }
   if (message.type === 'HEALTH') return request('/health');
   if (message.type === 'OPEN_JOURNAL') return api.tabs.create({ url: api.runtime.getURL(message.view === 'plans' ? 'index.html#plans' : 'index.html#journal') }).then(() => ({ ok: true }));
-  if (message.type === 'COLLECT_POST' && isInstagram(sender)) return collectPost(message.url, sender.tab.id, message.maxPhotos);
+  if (['COLLECT_POST', 'COLLECT_HIGHLIGHT'].includes(message.type) && isInstagram(sender)) {
+    return collectPost(message.url, sender.tab.id, message.maxPhotos, message.type === 'COLLECT_HIGHLIGHT');
+  }
   if (message.type === 'FETCH_IMAGE' && isInstagram(sender)) return fetchImage(message.url);
   if (message.type === 'CANCEL_CAPTURE') { const id = captures.get(sender.tab?.id); if (id) await api.tabs.remove(id).catch(() => {}); return { ok: true }; }
   if (message.type === 'START_ANALYSIS' && isInstagram(sender)) return request('/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ posts: message.posts }) });

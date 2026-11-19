@@ -28,9 +28,9 @@ export function validateInput(body) {
 }
 export function buildRequest(posts, model, maxTokens = 5000) {
   validateInput({ posts });
-  const content = [{ type: 'text', text: `Analyze these ${posts.length} posts in profile-grid order. Captions may be missing; that absence is not evidence of an action. Images are compressed. Some carousel slides or video content may be inaccessible. Output JSON matching the schema.` }];
+  const content = [{ type: 'text', text: `Analyze these ${posts.length} entries in the supplied order. A Highlight entry may contain several story frames. Captions may be missing; that absence is not evidence of an action. Images are compressed. Some carousel slides or video content may be inaccessible. Output JSON matching the schema.` }];
   posts.forEach((post, i) => {
-    content.push({ type: 'text', text: JSON.stringify({ index: i + 1, caption: post.caption, captionSource: post.captionSource || 'unknown', collectionWarnings: post.warnings || [], photoCount: post.images.length, isVideo: !!post.isVideo }) });
+    content.push({ type: 'text', text: JSON.stringify({ index: i + 1, kind: post.sourceType === 'highlight' ? 'Instagram Highlight' : 'grid post', caption: post.caption, captionSource: post.captionSource || 'unknown', collectionWarnings: post.warnings || [], photoCount: post.images.length, isVideo: !!post.isVideo }) });
     post.images.forEach(url => content.push({ type: 'image_url', image_url: { url, detail: 'low' } }));
   });
   content.push({ type: 'text', text: `Return exactly ${posts.length} post findings. Required indices: ${posts.map((_, i) => i + 1).join(', ')}. Include notRelevant findings for unrelated posts; do not omit them.` });

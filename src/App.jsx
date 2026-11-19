@@ -107,7 +107,7 @@ function ObservationList({ posts, reviewed, onReview, onPlan }) {
         : <button className="text-button" onClick={() => onReview(post)}>Review for my journal <ArrowRight size={14} /></button>)}
       {onPlan && !post.stale && post.finding?.signal === 'higherImpact' && <button className="text-button" onClick={() => onPlan(post.finding.observation)}>Plan an alternative <ArrowRight size={14} /></button>}
       <details><summary>Caption & evidence</summary><p className="observation-caption">{post.caption || 'Caption unavailable.'}</p><p>{post.finding?.evidence || 'No evidence returned.'}</p><p className="muted">{post.finding ? `${post.finding.confidence} model confidence · ${post.finding.signal}` : 'Unanalysed'} · Date source: {post.dateSource}</p></details>
-      <div className="observation-footer"><span>Analysed {post.analyzedAt ? new Date(post.analyzedAt).toLocaleDateString() : 'at an unknown time'}</span><a href={post.url} target="_blank" rel="noreferrer">Original post<ExternalLink size={12} /></a></div>
+      <div className="observation-footer"><span>Analysed {post.analyzedAt ? new Date(post.analyzedAt).toLocaleDateString() : 'at an unknown time'}</span><a href={post.url} target="_blank" rel="noreferrer">{post.sourceType === 'highlight' ? `Original Highlight · ${post.highlightTitle}` : 'Original post'}<ExternalLink size={12} /></a></div>
     </article>;
   })}</div>;
 }
