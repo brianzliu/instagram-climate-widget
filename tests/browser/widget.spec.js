@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { readPostPage } from '../../extension/collector.js';
 import { compressImage } from '../../extension/compress.js';
-import { parseModelAnalysis } from '../../src/analysis-contract.js';
+import { ANALYSIS_POLICY_VERSION, parseModelAnalysis } from '../../src/analysis-contract.js';
 const IMAGE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jM1sAAAAASUVORK5CYII=';
 function analysis() { return { summary: 'The sample includes a caption describing a plant-based lunch.', categories: Object.fromEntries(['transport','food','circular'].map(c => [c,{ supportive:c==='food'?10:0,higherImpact:0,uncertain:0,explanation:'Based on supplied posts.' }])), posts:Array.from({length:10},(_,i)=>({index:i+1,observation:'A plant-based meal is described.',category:'food',signal:'supportive',evidence:'Caption says vegan lunch.',confidence:'medium'})),limitations:'Curated posts are not a verified footprint.' }; }
 const profileHTML = `<html><head><title>Fictional Instagram profile</title></head><body style="margin:0;font-family:Arial;background:#fff"><aside style="position:fixed;top:0;left:0;width:200px;height:100vh;border-right:1px solid #ddd;padding:25px;font-size:25px">Instagram</aside><main style="margin-left:240px;max-width:850px;padding:40px"><header style="display:flex;gap:50px;min-height:210px"><img alt="sample profile picture" src="${IMAGE}" style="width:145px;height:145px;border-radius:50%;background:#e2e4db"/><div><h2>sample</h2><p>10 posts　 280 followers　 312 following</p><b>A fictional profile for testing</b></div></header><section style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px">${Array.from({length:10},(_,i)=>`<a href="/p/post${i}/"><img alt="Vegan lunch" src="${IMAGE}" style="width:100%;height:200px;background:${i%2?'#d6ddc3':'#d9ccb3'}"/></a>`).join('')}</section></main></body></html>`;
@@ -17,11 +17,11 @@ test('profile widget scans and saves posts, showing only dated actions', async (
     window.requests=[];window.saved=[];window.edited=false;
     window.chrome={runtime:{sendMessage:async data=>{window.requests.push(data.type);
       if(data.type==='OPEN_JOURNAL') { window.journalView = data.view || 'journal'; return {ok:true}; }
-      if(data.type==='HEALTH') return {configured:true,model:'test/vision'};
+      if(data.type==='HEALTH') return {configured:true,model:'test/vision',analysisPolicyVersion:window.analysisPolicyVersion};
       if(data.type==='COLLECT_POST') return {caption:window.edited && data.url.endsWith('/post0/') ? 'Traded leftovers after a hike.' : 'A vegan lunch.',captionSource:'post heading',publishedAt:'2024-02-29T18:00:00Z',dateSource:'post permalink time',images:[{url:'https://media.cdninstagram.com/photo.jpg'}],warnings:[],isVideo:false};
       if(data.type==='FETCH_IMAGE') return {dataUrl:image,originalBytes:100000};
       if(data.type==='START_ANALYSIS'){window.sentPosts=data.posts;return {id:'11111111-1111-4111-8111-111111111111'};}
-      if(data.type==='ANALYSIS_STATUS') return {state:'done',result:{analysis:{...answer,posts:answer.posts.slice(0,window.sentPosts.length)},model:'test/vision'}};
+      if(data.type==='ANALYSIS_STATUS') return {state:'done',result:{analysis:{...answer,posts:answer.posts.slice(0,window.sentPosts.length)},model:'test/vision',analysisPolicyVersion:window.analysisPolicyVersion}};
       if(data.type==='SAVE_PROFILE'){window.saved.push(data.profile);return {ok:true};}
       return {ok:true};}},storage:{local:{get:async()=>({})}}};
   }, {image:IMAGE,answer});
@@ -53,6 +53,14 @@ test('profile widget scans and saves posts, showing only dated actions', async (
   expect(await page.evaluate(() => saved.at(-1).coverage.reused)).toBe(9);
   expect(await page.evaluate(() => sentPosts.map(post => post.caption))).toEqual(['Traded leftovers after a hike.']);
   await expect(page.locator('touch-grass-scanned')).toHaveCount(10);
+
+  await page.evaluate(version => { window.analysisPolicyVersion = version; }, ANALYSIS_POLICY_VERSION);
+  await widget.getByRole('button', { name: 'Scan for changes' }).click();
+  await expect.poll(() => page.evaluate(() => saved.length)).toBe(3);
+  expect(await page.evaluate(() => sentPosts.length)).toBe(10);
+  expect(await page.evaluate(() => saved.at(-1).analysis.posts.map(post => post.analysisPolicyVersion)))
+    .toEqual(Array(10).fill(ANALYSIS_POLICY_VERSION));
+  await expect(widget.getByRole('link', { name: 'Saved to journal' })).toBeVisible();
   await page.screenshot({path:'test-results/profile-widget.png',fullPage:true});
   await page.evaluate(()=>{history.pushState({},'', '/anotherprofile/'); document.querySelector('header h2').textContent='anotherprofile';});
   await expect(widget.getByRole('button', { name: 'Scan posts', exact: true })).toBeVisible();

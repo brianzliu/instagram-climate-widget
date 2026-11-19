@@ -2,7 +2,7 @@ import http from 'node:http';
 import { communityProxy } from './community-proxy.mjs';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { SYSTEM_PROMPT, schemaForPostCount, parseModelAnalysis } from '../src/analysis-contract.js';
+import { ANALYSIS_POLICY_VERSION, SYSTEM_PROMPT, schemaForPostCount, parseModelAnalysis } from '../src/analysis-contract.js';
 import { MAX_ANALYSIS_PHOTOS, MAX_PHOTOS_PER_POST, MAX_PROFILE_POSTS } from '../src/analysis-limits.js';
 
 const MAX_BODY = 24 * 1024 * 1024;
@@ -58,7 +58,7 @@ export function createServer({ apiKey = process.env.OPENROUTER_API_KEY, model = 
       console.warn('[Touch Grass] Analysis output rejected', { model, expectedPosts: posts.length, finishReason: choice?.finish_reason, completionTokens: result.usage?.completion_tokens, reason: e.message });
       throw publicError(e.message);
     }
-    return { analysis, model, usage: result.usage ? { prompt_tokens: result.usage.prompt_tokens, completion_tokens: result.usage.completion_tokens, cost: result.usage.cost } : null };
+    return { analysis, model, analysisPolicyVersion: ANALYSIS_POLICY_VERSION, usage: result.usage ? { prompt_tokens: result.usage.prompt_tokens, completion_tokens: result.usage.completion_tokens, cost: result.usage.cost } : null };
   }
   return http.createServer(async (req, res) => {
     const origin = req.headers.origin;
@@ -71,7 +71,7 @@ export function createServer({ apiKey = process.env.OPENROUTER_API_KEY, model = 
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Evergreen-Client, Authorization, X-Touch-Grass-Profile');
     res.setHeader('Access-Control-Allow-Private-Network', 'true');
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
-    if (req.method === 'GET' && req.url === '/health') return send(200, { configured: !!apiKey, model, imageEdge: 448, postLimit: MAX_PROFILE_POSTS, photoLimit: MAX_ANALYSIS_PHOTOS, photosPerPost: MAX_PHOTOS_PER_POST, analysisFormatVersion: 3, community: community.configured, publisher: community.publisher });
+    if (req.method === 'GET' && req.url === '/health') return send(200, { configured: !!apiKey, model, imageEdge: 448, postLimit: MAX_PROFILE_POSTS, photoLimit: MAX_ANALYSIS_PHOTOS, photosPerPost: MAX_PHOTOS_PER_POST, analysisFormatVersion: 3, analysisPolicyVersion: ANALYSIS_POLICY_VERSION, community: community.configured, publisher: community.publisher });
     if (req.url.startsWith('/community') && await community.forward(req, res, send)) return;
     for (const [id, job] of jobs) if (Date.now() - job.createdAt > 600000) jobs.delete(id);
     if (req.method === 'GET' && /^\/jobs\/[a-f0-9-]{36}$/.test(req.url)) {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseModelAnalysis, schemaForPostCount, validateAnalysis } from '../src/analysis-contract.js';
+import { ANALYSIS_POLICY_VERSION, parseModelAnalysis, schemaForPostCount, validateAnalysis } from '../src/analysis-contract.js';
 import { buildRequest, createServer, validateInput, validOrigin } from '../server/index.mjs';
 
 export function sampleAnalysis(count = 1) {
@@ -51,6 +51,7 @@ test('photo budgets cap the complete request and block legacy 80-photo uploads b
   }
   const health = await fetch(url + '/health', { headers }).then(r => r.json());
   assert.equal(health.photoLimit, 50); assert.equal(health.photosPerPost, 5);
+  assert.equal(health.analysisPolicyVersion, ANALYSIS_POLICY_VERSION);
   assert.equal(calls, 0);
 });
 
@@ -114,6 +115,7 @@ test('analysis jobs return immediately, retain one paid request, and expose resu
   await new Promise(resolve => setImmediate(resolve));
   const done = await fetch(`${url}/jobs/${id}`, { headers }); const result = await done.json();
   assert.equal(result.state, 'done'); assert.equal(result.result.analysis.posts[0].signal, 'supportive');
+  assert.equal(result.result.analysisPolicyVersion, ANALYSIS_POLICY_VERSION);
   assert.equal(calls, 1);
 });
 

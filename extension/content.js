@@ -205,8 +205,11 @@ async function analyze() {
       const images = [];
       const key = gridRevision(tile);
       let finding;
-      if (revision && saved?.post.revision === revision && saved.finding && saved.finding.signal !== 'notAnalyzed' && !saved.post.stale) {
-        finding = saved.finding;
+      const cachedFinding = saved?.finding;
+      const currentPolicy = cachedFinding?.analysisPolicyVersion === health.analysisPolicyVersion;
+      if (revision && saved?.post.revision === revision && cachedFinding && cachedFinding.signal !== 'notAnalyzed'
+        && !saved.post.stale && (currentPolicy || !health.configured || cachedFinding.fromCommunity)) {
+        finding = cachedFinding;
       } else if (revision && published?.revision === revision) {
         finding = { observation: published.action, signal: 'supportive', evidence: 'Reviewed and shared by this profile owner.', confidence: 'high', fromCommunity: true };
       }
@@ -265,7 +268,7 @@ async function analyze() {
       if (!response) throw new Error('Analysis took too long. OpenRouter may still finish the request.');
       for (const finding of response.analysis.posts) {
         const index = pending[finding.index - 1];
-        findings[index] = { ...finding, index: index + 1 };
+        findings[index] = { ...finding, index: index + 1, analysisPolicyVersion: response.analysisPolicyVersion };
       }
     }
     const combined = collected.map((_, i) => findings[i] || {
