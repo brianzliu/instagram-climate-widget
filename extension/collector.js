@@ -1,8 +1,8 @@
 // This self-contained function runs in an isolated world in a temporary post tab.
 // It uses rendered DOM only, with no private Instagram endpoints or credentials.
-export async function readPostPage({ maxPhotos = 2 } = {}) {
+export async function readPostPage({ maxPhotos = 5 } = {}) {
   // Keep this function self-contained for scripting.executeScript serialization.
-  const photoLimit = Number.isInteger(maxPhotos) ? Math.max(1, Math.min(2, maxPhotos)) : 2;
+  const photoLimit = Number.isInteger(maxPhotos) ? Math.max(1, Math.min(5, maxPhotos)) : 5;
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   const warnings = [];
   let article;

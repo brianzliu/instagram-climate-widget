@@ -114,7 +114,7 @@ test('photo compression preserves aspect ratio and bounds pixel dimensions', asy
   expect(size).toEqual([448,252]);
 });
 
-test('eight-photo carousel responses yield at most 20 uploads and retain all ten captions', async ({ page }) => {
+test('eight-photo carousel responses yield at most 50 uploads and retain all ten captions', async ({ page }) => {
   await page.route('https://www.instagram.com/**',r=>r.fulfill({contentType:'text/html',body:profileHTML}));
   await page.goto('https://www.instagram.com/sample/');
   await page.evaluate(({image,answer})=>{
@@ -133,19 +133,19 @@ test('eight-photo carousel responses yield at most 20 uploads and retain all ten
   const widget=page.locator('evergreen-profile-widget');
   await widget.getByRole('button',{name:'Scan posts'}).click();
   await expect(widget.getByRole('link', { name: 'Saved to journal' })).toBeVisible();
-  expect(await page.evaluate(()=>downloads)).toBe(20);
-  expect(await page.evaluate(()=>sentPosts.map(p=>p.images.length))).toEqual(Array(10).fill(2));
+  expect(await page.evaluate(()=>downloads)).toBe(50);
+  expect(await page.evaluate(()=>sentPosts.map(p=>p.images.length))).toEqual(Array(10).fill(5));
   expect(await page.evaluate(()=>new Set(sentPosts.map(p=>p.caption)).size)).toBe(10);
-  expect(await page.evaluate(()=>requests.filter(r=>r.type==='COLLECT_POST').every(r=>r.maxPhotos===2))).toBe(true);
+  expect(await page.evaluate(()=>requests.filter(r=>r.type==='COLLECT_POST').every(r=>r.maxPhotos===5))).toBe(true);
 });
 
-test('collector stops advancing an eight-slide carousel after two photos', async ({ page }) => {
+test('collector stops advancing an eight-slide carousel after five photos', async ({ page }) => {
   const html=`<main><article><h1>Full caption stays available.</h1><img id="photo" src="https://media.cdninstagram.com/0.jpg" style="width:500px;height:500px"/><button id="next" aria-label="Next">Next</button></article></main><script>window.slide=0;document.getElementById('next').onclick=()=>{slide++;document.getElementById('photo').src='https://media.cdninstagram.com/'+slide+'.jpg';if(slide===7)document.getElementById('next').remove();}</script>`;
   await page.route('https://www.instagram.com/**',r=>r.fulfill({contentType:'text/html',body:html}));
   await page.route('https://media.cdninstagram.com/**',r=>r.fulfill({contentType:'image/png',body:Buffer.from(IMAGE.split(',')[1],'base64')}));
   await page.goto('https://www.instagram.com/p/test/');
   const result=await page.evaluate(readPostPage);
-  expect(result.images).toHaveLength(2); expect(await page.evaluate(()=>slide)).toBe(1);
+  expect(result.images).toHaveLength(5); expect(await page.evaluate(()=>slide)).toBe(4);
   expect(result.caption).toBe('Full caption stays available.'); expect(result.warnings.some(w=>w.includes('Photo limit'))).toBe(true);
   expect(result.publishedAt).toBeNull();expect(result.publishedDate).toBeNull();
 });

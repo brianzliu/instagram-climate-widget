@@ -31,15 +31,15 @@ test('only bounded inline images reach OpenRouter, with captions paired by post'
 });
 
 test('photo budgets cap the complete request and block legacy 80-photo uploads before billing', async t => {
-  const bounded = Array.from({ length: 10 }, () => ({ ...post, images: [...post.images, ...post.images] }));
+  const bounded = Array.from({ length: 10 }, () => ({ ...post, images: Array(5).fill(post.images[0]) }));
   assert.equal(validateInput({ posts: bounded }).length, 10);
   const request = buildRequest(bounded, 'test/model');
-  assert.equal(request.messages[1].content.filter(c => c.type === 'image_url').length, 20);
+  assert.equal(request.messages[1].content.filter(c => c.type === 'image_url').length, 50);
   assert.equal(request.messages[1].content.filter(c => c.type === 'text' && c.text.includes('A vegan lunch.')).length, 10);
-  assert.throws(() => validateInput({ posts: [{ ...post, images: Array(3).fill(post.images[0]) }] }), /limited to 2 photos/);
+  assert.throws(() => validateInput({ posts: [{ ...post, images: Array(6).fill(post.images[0]) }] }), /limited to 5 photos/);
   const oversized = bounded.map(p => ({ ...p, images: Array(8).fill(post.images[0]) }));
-  assert.throws(() => validateInput({ posts: oversized }), /20 photos total/);
-  assert.throws(() => buildRequest(oversized, 'test/model'), /20 photos total/);
+  assert.throws(() => validateInput({ posts: oversized }), /50 photos total/);
+  assert.throws(() => buildRequest(oversized, 'test/model'), /50 photos total/);
   let calls = 0;
   const server = createServer({ apiKey: 'test-key', fetchImpl: async () => { calls++; throw new Error('Oversized request must never reach OpenRouter.'); } });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); t.after(() => server.close());
@@ -47,10 +47,10 @@ test('photo budgets cap the complete request and block legacy 80-photo uploads b
   const headers = { Origin: 'moz-extension://test-extension', 'Content-Type': 'application/json' };
   for (const path of ['/analyze', '/jobs']) {
     const response = await fetch(url + path, { method: 'POST', headers, body: JSON.stringify({ posts: oversized }) });
-    assert.equal(response.status, 400); assert.match((await response.json()).error, /20 photos total/);
+    assert.equal(response.status, 400); assert.match((await response.json()).error, /50 photos total/);
   }
   const health = await fetch(url + '/health', { headers }).then(r => r.json());
-  assert.equal(health.photoLimit, 20); assert.equal(health.photosPerPost, 2);
+  assert.equal(health.photoLimit, 50); assert.equal(health.photosPerPost, 5);
   assert.equal(calls, 0);
 });
 
