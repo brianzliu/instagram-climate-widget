@@ -1,5 +1,11 @@
 # MVP validation
 
+## Touch Grass 0.5.6
+
+Choose **Scan highlights** on a profile to read up to ten linked Highlights and five visible slides per Highlight. The scan produces one finding per Highlight. It uses Instagram’s rendered story viewer and the browser’s existing access. Instagram may register views. If a profile layout exposes no Highlight links or the viewer controls differ, collection may fail or read fewer slides. Videos contribute an available poster image. Story publication dates are left unknown.
+
+The widget sends the sampled images to the existing analysis API only after the user starts a scan. The journal retains observations and source links. The Highlight flow has no publishing controls. The collector and journal flow were tested with browser fixtures.
+
 ## Touch Grass 0.5.5
 
 The analyzer looks for everyday positives in all photos in a post, including nature appreciation, plant-forward food, repair, and reuse. It describes the visible clue and keeps uncertain claims tentative. Findings remain suggestions for human review. A photo or caption cannot establish a change in emissions.
