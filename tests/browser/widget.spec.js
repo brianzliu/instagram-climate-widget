@@ -221,3 +221,48 @@ test('publishing uploads only photos and actions explicitly selected after revie
   expect(posts[0].images[0]).toMatch(/^data:image\/jpeg;base64,/);
   expect(posts[0]).not.toHaveProperty('caption');
 });
+
+test('the avatar reveals the widget on the left, with keyboard and narrow-screen access', async ({ page }) => {
+  const desktopProfile = profileHTML.replace('margin-left:240px', 'margin-left:600px');
+  await page.route('https://www.instagram.com/**', route => route.fulfill({ contentType: 'text/html', body: desktopProfile }));
+  await page.goto('https://www.instagram.com/sample/');
+  await page.evaluate(() => {
+    window.chrome = { runtime: { sendMessage: async () => ({}) }, storage: { local: { get: async () => ({}) } } };
+  });
+  await page.addScriptTag({ content: await readFile('dist/chromium/content.js', 'utf8') });
+
+  const widget = page.locator('evergreen-profile-widget');
+  const avatar = page.getByAltText('sample profile picture');
+  const right = rect => rect.x + rect.width;
+  await expect(widget).toHaveAttribute('data-placement', 'left');
+  const panel = widget.locator('.widget');
+  const open = widget.getByRole('button', { name: 'Open Touch Grass' });
+  await expect(open).toHaveCSS('opacity', '0');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await avatar.hover();
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveCSS('animation-name', 'reveal-left');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(panel).toHaveCSS('animation-name', 'none');
+  expect(right(await widget.boundingBox())).toBeLessThan((await avatar.boundingBox()).x);
+  expect((await widget.boundingBox()).x).toBeGreaterThan(right(await page.locator('aside').boundingBox()));
+
+  await panel.hover();
+  await expect(panel).toBeVisible();
+  await page.locator('header h2').hover();
+  await expect(panel).toHaveCount(0);
+  await open.focus();
+  await expect(open).toHaveCSS('opacity', '1');
+  await open.press('Enter');
+  await expect(panel).toBeVisible();
+
+  await page.addStyleTag({ content: '@media (max-width: 500px) { aside { display: none; } main { margin-left: 0 !important; } }' });
+  await page.setViewportSize({ width: 390, height: 780 });
+  await expect(widget).toHaveAttribute('data-placement', 'inline');
+  expect((await widget.boundingBox()).y).toBeGreaterThanOrEqual((await page.locator('header').boundingBox()).y + (await page.locator('header').boundingBox()).height);
+  expect(right(await widget.boundingBox())).toBeLessThanOrEqual(390);
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect(widget).toHaveAttribute('data-placement', 'left');
+  expect(right(await widget.boundingBox())).toBeLessThan((await avatar.boundingBox()).x);
+});

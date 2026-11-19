@@ -12,6 +12,7 @@ let sharedProfile, shareEnabled, shareCandidates = [], scanContext = 0;
 const markers = new Map();
 const changedPosts = new Set();
 let historical = new Map();
+let hoverOpened = false, hoverTimer, hoverPhoto, avatarEvents;
 const escape = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 async function message(data) { const response = await api.runtime.sendMessage(data); if (response?.error) throw new Error(response.error); return response; }
 
@@ -21,9 +22,55 @@ function shell(body, footer = '') {
     ? `<button class="collapsed" id="expand" aria-label="Open Touch Grass"${preview ? ' aria-describedby="shared-tooltip"' : ''}><img class="grass-logo" src="${grassLogo}" alt="">Touch Grass</button>${preview ? `<div id="shared-tooltip" class="profile-tooltip" role="tooltip">${preview}</div>` : ''}`
     : `<div class="widget"><div class="widget-header"><img class="grass-logo" src="${grassLogo}" alt=""><span class="wordmark">Touch Grass</span><button class="close" id="collapse" aria-label="Collapse climate widget">×</button></div><div class="body">${body}</div>${footer}</div>`;
   shadow.innerHTML = `<style>${styles}</style>${panel}`;
-  shadow.getElementById('collapse')?.addEventListener('click', () => { collapsed = true; render(); });
-  shadow.getElementById('expand')?.addEventListener('click', () => { collapsed = false; render(); });
+  shadow.getElementById('collapse')?.addEventListener('click', event => {
+    keepWidgetOpen();
+    collapsed = true;
+    render();
+    if (event.detail === 0) shadow.getElementById('expand')?.focus();
+  });
+  shadow.getElementById('expand')?.addEventListener('click', event => {
+    collapsed = false;
+    render();
+    if (event.detail === 0) shadow.getElementById('collapse')?.focus();
+  });
   queueMicrotask(positionWidget);
+}
+
+function keepWidgetOpen() {
+  clearTimeout(hoverTimer);
+  hoverOpened = false;
+  host?.removeAttribute('data-reveal');
+}
+
+function scheduleClose() {
+  clearTimeout(hoverTimer);
+  if (!hoverOpened) return;
+  hoverTimer = setTimeout(() => {
+    if (!hoverOpened || shadow.activeElement) return;
+    keepWidgetOpen();
+    collapsed = true;
+    render();
+  }, 320);
+}
+
+function observeAvatar(photo) {
+  if (hoverPhoto === photo) return;
+  avatarEvents?.abort();
+  hoverPhoto = photo;
+  if (!photo) return;
+
+  avatarEvents = new AbortController();
+  const options = { signal: avatarEvents.signal };
+  photo.addEventListener('pointerenter', event => {
+    if (event.pointerType === 'touch' || host?.dataset.placement !== 'left') return;
+    clearTimeout(hoverTimer);
+    if (!collapsed) return;
+    collapsed = false;
+    hoverOpened = true;
+    host.dataset.reveal = 'hover';
+    render();
+  }, options);
+  photo.addEventListener('pointerleave', scheduleClose, options);
 }
 
 function sharedActions() {
@@ -93,6 +140,7 @@ function showError(error) {
 
 async function analyze() {
   if (busy) return;
+  keepWidgetOpen();
   busy = true;
   canceled = false;
   const context = scanContext;
@@ -117,6 +165,7 @@ async function analyze() {
     if (!health.configured && !sharedProfile?.posts?.length && !previous?.posts?.some(post => post.revision)) {
       throw new Error('Add OPENROUTER_API_KEY to .env, then restart npm run api.');
     }
+    const profileScroll = window.scrollY;
     window.scrollTo({ top: 0, behavior: 'instant' });
     await new Promise(resolve => setTimeout(resolve, 350));
     stillHere();
@@ -129,6 +178,7 @@ async function analyze() {
       const seen = new Set(posts.map(post => post.url));
       posts = [...posts, ...gridPosts(document).filter(post => !seen.has(post.url))].slice(0, MAX_PROFILE_POSTS);
     }
+    window.scrollTo({ top: profileScroll, behavior: 'instant' });
     if (!posts.length) throw new Error('No accessible posts found on this profile.');
     const local = new Map(historical);
     for (const [i, post] of (previous?.posts || []).entries()) {
@@ -312,6 +362,7 @@ function showResults(data) {
 }
 
 function reviewShare() {
+  keepWidgetOpen();
   const context = scanContext;
   shell(`<h2>Share to the community</h2>
     <p>Check the actions and photos you want to make public. Share posts you own and have permission to publish.</p>
@@ -354,14 +405,41 @@ function reviewShare() {
 function positionWidget() {
   if (!host || !profile?.photo?.isConnected) return;
   const rect = profile.photo.getBoundingClientRect();
-  // Prefer the space beside the photo, below its lower edge, without changing Instagram's layout.
-  const width = collapsed && !sharedProfile ? 155 : Math.min(296, innerWidth - 24);
-  const left = Math.max(12, Math.min(innerWidth - width - 12, rect.right + 14));
-  host.style.width = `${width}px`; host.style.left = `${left}px`;
+  const gap = 14;
+  const edge = 12;
+  const minPanelWidth = 196;
+  const maxPanelWidth = 296;
+  const leftRail = [...document.querySelectorAll('nav, aside, [role="navigation"]')]
+    .map(element => element.getBoundingClientRect())
+    .filter(rail => rail.left <= edge && rail.right <= rect.left && rail.height >= innerHeight / 2)
+    .reduce((right, rail) => Math.max(right, rail.right), 0);
+  const availableWidth = rect.left - gap - Math.max(edge, leftRail + gap);
+  const compact = collapsed && !sharedProfile;
+
+  if (availableWidth < minPanelWidth) {
+    // Place the widget in the normal flow when the space beside the avatar is narrow.
+    const header = profile.header;
+    if (header?.contains(profile.photo)) {
+      if (header.nextElementSibling !== host) header.after(host);
+    } else {
+      const main = profile.photo.closest('main');
+      if (main && main.firstElementChild !== host) main.prepend(host);
+    }
+    host.dataset.placement = 'inline';
+    host.style.cssText = `width:${compact ? 155 : maxPanelWidth}px`;
+    return;
+  }
+
+  if (host.parentNode !== document.documentElement) document.documentElement.append(host);
+  host.dataset.placement = 'left';
+  const width = compact ? 155 : Math.min(maxPanelWidth, availableWidth);
+  const left = rect.left - gap - width;
+  const maxHeight = innerHeight - 2 * edge;
+  host.style.width = `${width}px`;
   const widgetHeight = shadow.querySelector('.widget')?.getBoundingClientRect().height || 320;
-  host.style.top = `${Math.max(12, Math.min(innerHeight - Math.min(widgetHeight, innerHeight - 24) - 12, rect.top + 8))}px`;
-  host.style.maxHeight = `${innerHeight - 24}px`; host.style.overflowY = 'auto'; host.style.scrollbarWidth = 'thin';
-  host.style.display = rect.bottom < 0 && !busy ? 'none' : 'block';
+  const top = Math.max(edge, Math.min(innerHeight - Math.min(widgetHeight, maxHeight) - edge, rect.top + 8));
+  host.style.cssText = `width:${width}px;left:${left}px;top:${top}px;max-height:${maxHeight}px;
+    overflow-y:auto;scrollbar-width:thin;display:${rect.bottom < 0 && !busy ? 'none' : 'block'}`;
 }
 
 let visibleCaption;
@@ -387,13 +465,21 @@ function verifyVisiblePost() {
 function mount() {
   verifyVisiblePost();
   const next = profileFromDocument(document, location.pathname);
-  if (!next) { if (host) { canceled = true; message({ type: 'CANCEL_CAPTURE' }).catch(() => {}); host.remove(); host = null; profile = null; currentUsername = null; result = null; sharedProfile = null; shareCandidates = []; changedPosts.clear(); historical = new Map(); scanContext++; updateMarkers(); } return; }
+  if (!next) { if (host) { keepWidgetOpen(); observeAvatar(null); canceled = true; message({ type: 'CANCEL_CAPTURE' }).catch(() => {}); host.remove(); host = null; profile = null; currentUsername = null; result = null; sharedProfile = null; shareCandidates = []; changedPosts.clear(); historical = new Map(); scanContext++; updateMarkers(); } return; }
   profile = next;
+  observeAvatar(next.photo);
   if (host?.isConnected && currentUsername === next.username) { positionWidget(); updateMarkers(); return; }
-  if (host) { canceled = true; host.remove(); message({ type: 'CANCEL_CAPTURE' }).catch(() => {}); }
+  if (host) { keepWidgetOpen(); canceled = true; host.remove(); message({ type: 'CANCEL_CAPTURE' }).catch(() => {}); }
   currentUsername = next.username; result = null; sharedProfile = null; shareEnabled = false; shareCandidates = []; changedPosts.clear(); historical = new Map(); scanContext++; updateMarkers(); collapsed = false;
   host = document.createElement('evergreen-profile-widget'); host.setAttribute('aria-label', 'Touch Grass climate profile insights');
-  shadow = host.attachShadow({ mode: 'open' }); document.documentElement.append(host); render(); positionWidget();
+  shadow = host.attachShadow({ mode: 'open' });
+  host.addEventListener('pointerenter', () => clearTimeout(hoverTimer));
+  host.addEventListener('pointerleave', scheduleClose);
+  host.addEventListener('focusin', keepWidgetOpen);
+  document.documentElement.append(host);
+  positionWidget();
+  collapsed = host.dataset.placement === 'left';
+  render();
   const context = scanContext;
   const username = currentUsername;
   api.storage.local.get('evergreen:personal:v1').then(stored => {
@@ -412,7 +498,7 @@ function mount() {
   message({ type: 'COMMUNITY_PROFILE', username }).then(shared => {
     if (scanContext !== context || busy || !shared.profile?.posts?.length) return;
     sharedProfile = shared.profile;
-    if (!result) {
+    if (!result && !hoverOpened && (collapsed || host.dataset.placement === 'inline')) {
       collapsed = true;
       render();
     }

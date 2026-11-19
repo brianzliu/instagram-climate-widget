@@ -31,7 +31,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .collapsed { display: flex; align-items: center; gap: 8px; padding: 7px 11px 7px 7px; background: #fafbf7; border: 1px solid #e1e8d6; border-radius: 14px; box-shadow: 0 4px 16px #273c2010; font-size: 13px; font-weight: 650; letter-spacing: -.4px; white-space: nowrap; }
 .collapsed .grass-logo { width: 25px; height: 25px; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
 
 .profile-tooltip { display: none; padding: 12px 14px; margin-top: 5px; background: #f3f9e8; color: #193a28; border: 1px solid #d3e2c7; border-radius: 12px; }
 .collapsed:hover + .profile-tooltip, .collapsed:focus-visible + .profile-tooltip { display: block; }
@@ -49,3 +49,20 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .action-list .text-link { display: block; margin-top: 3px; }
 .action-scroll + .secondary { margin-top: 12px; }
 .body .empty-result { margin-bottom: 0; color: #54674c; }
+
+:host([data-placement="inline"]) { position: relative; max-width: 100%; margin: 10px 0 16px; }
+:host([data-placement="left"]) .collapsed { margin-inline-start: auto; }
+
+:host([data-reveal="hover"]) .widget { animation: reveal-left 180ms ease-out both; }
+
+@media (hover: hover) and (pointer: fine) {
+  :host([data-placement="left"]) .collapsed { opacity: 0; pointer-events: none; }
+  :host([data-placement="left"]) .collapsed:focus-visible { opacity: 1; pointer-events: auto; }
+}
+
+@keyframes reveal-left {
+  from { opacity: 0; transform: translateX(8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
