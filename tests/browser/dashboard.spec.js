@@ -206,6 +206,7 @@ test('climate comparisons use private journal distances and published benchmarks
   const edit = page.getByRole('dialog', { name: 'Edit climate comparison' });
   await edit.getByLabel(/One-way distance/).fill('1');
   await edit.getByRole('button', { name: 'Save comparison' }).click();
+  await expect(comparison.getByText('100%', { exact: true })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: 'Start my journal' }).click();
   await page.getByRole('button', { name: 'Climate Wrapped', exact: true }).click();

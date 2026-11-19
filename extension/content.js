@@ -17,9 +17,10 @@ async function message(data) { const response = await api.runtime.sendMessage(da
 
 function shell(body, footer = '') {
   const preview = collapsed ? actionList(sharedActions().slice(0, 3)) : '';
-  shadow.innerHTML = `<style>${styles}</style>${collapsed
+  const panel = collapsed
     ? `<button class="collapsed" id="expand" aria-label="Open Touch Grass"${preview ? ' aria-describedby="shared-tooltip"' : ''}><img class="grass-logo" src="${grassLogo}" alt="">Touch Grass</button>${preview ? `<div id="shared-tooltip" class="profile-tooltip" role="tooltip">${preview}</div>` : ''}`
-    : `<div class="widget"><div class="widget-header"><img class="grass-logo" src="${grassLogo}" alt=""><span class="wordmark">Touch Grass</span><button class="close" id="collapse" aria-label="Collapse climate widget">×</button></div><div class="body">${body}</div>${footer}</div>``;
+    : `<div class="widget"><div class="widget-header"><img class="grass-logo" src="${grassLogo}" alt=""><span class="wordmark">Touch Grass</span><button class="close" id="collapse" aria-label="Collapse climate widget">×</button></div><div class="body">${body}</div>${footer}</div>`;
+  shadow.innerHTML = `<style>${styles}</style>${panel}`;
   shadow.getElementById('collapse')?.addEventListener('click', () => { collapsed = true; render(); });
   shadow.getElementById('expand')?.addEventListener('click', () => { collapsed = false; render(); });
   queueMicrotask(positionWidget);
