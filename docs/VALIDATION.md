@@ -1,5 +1,9 @@
 # MVP validation
 
+## Touch Grass 0.5.4
+
+The installed API was restarted after its health endpoint reported the old 20-photo limit. The replacement reports 50 photos per scan and five per post. The widget checks for an older reported limit before collecting posts and points to the API restart. A browser fixture exercises that check without sending a model request.
+
 ## Touch Grass 0.5.2
 
 The Instagram widget lists actions with bold labels based on the posts' publication dates. Captions and evidence remain available in the journal. The widget tests exercise recent and older dates, unavailable dates, saved and partial scans, and opening the journal from the compact footer.
