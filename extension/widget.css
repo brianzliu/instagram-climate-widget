@@ -13,7 +13,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .body { padding: 3px 19px 17px; }
 .body h2 { font-size: 17px; font-weight: 650; letter-spacing: -.4px; line-height: 1.4; margin: 0 0 8px; overflow-wrap: anywhere; }
 .body p { margin: 0 0 13px; color: #79896b; font-size: 11px; line-height: 1.75; overflow-wrap: anywhere; }
-.body .consent { margin-bottom: 9px; }
 .primary, .secondary { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; padding: 11px 12px; border-radius: 11px; background: #daf59f; color: #294b35; font-size: 11px; font-weight: 650; transition: transform .15s, background .15s; }
 .primary:hover { background: #cdea91; transform: translateY(-1px); }
 .secondary { width: auto; background: #eef3e4; font-size: 10px; }

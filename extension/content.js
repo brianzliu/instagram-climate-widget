@@ -89,7 +89,6 @@ function render() {
   if (result) return showResults(result);
   const shared = actionList(sharedActions());
   shell(`${shared ? `<div class="action-scroll">${shared}</div>` : ''}
-    <p class="consent">New posts send compressed photos and captions to OpenRouter.</p>
     <button class="primary" id="analyze" ${busy ? 'disabled' : ''}>${busy ? '<span class="spinner"></span>Scanning…' : 'Scan posts'}</button>`);
   shadow.getElementById('analyze')?.addEventListener('click', analyze);
 }
