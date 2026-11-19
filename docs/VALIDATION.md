@@ -1,5 +1,9 @@
 # MVP validation
 
+## Touch Grass 0.5.2
+
+The Instagram widget lists actions with bold labels based on the posts' publication dates. Captions and evidence remain available in the journal. The widget tests exercise recent and older dates, unavailable dates, saved and partial scans, and opening the journal from the compact footer.
+
 ## Touch Grass 0.5
 
 All 23 unit and integration tests and 17 browser tests passed. Both extension packages built. The browser suite checks that the comparison distinguishes fictional entries, uses only trips with recorded distances, updates after editing, and appears in the matching Climate Wrapped period. The mobile comparison layout was inspected. Unit tests check the three-mile boundary and preservation of comparison fields through journal import.
