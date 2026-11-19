@@ -116,7 +116,6 @@ function updateMarkers() {
       element.innerHTML = '<span style="display:grid;place-items:center;background:#d9f5a9;color:#163c28;width:24px;height:24px;border-radius:50%;font:bold 16px system-ui;box-shadow:0 1px 4px #0003">✓</span>';
       const originalPosition = tile.link.style.position;
       if (getComputedStyle(tile.link).position === 'static') tile.link.style.position = 'relative';
-      tile.link.append(element);
       marker = { element, originalPosition };
       markers.set(tile.link, marker);
     }
@@ -345,7 +344,8 @@ async function analyze(highlight = false) {
 
 function showResults(data) {
   const highlight = data.sourceType === 'highlight';
-  const findings = (data.analysis.posts || []).flatMap(finding => {
+  const postFindings = data.analysis.posts || [];
+  const findings = postFindings.flatMap(finding => {
     const source = data.posts[finding.index - 1];
     if (!source || source.stale || !['supportive', 'higherImpact'].includes(finding.signal) || !finding.observation?.trim()) return [];
     return [{ text: source.highlightTitle ? `${source.highlightTitle} · ${finding.observation.trim()}` : finding.observation.trim(), source, nudge: finding.signal === 'higherImpact' }];
@@ -353,7 +353,7 @@ function showResults(data) {
   const dated = datedActions(findings);
   const firstNudge = dated.find(action => action.nudge);
   const actions = actionList(dated.filter(action => !action.nudge || action === firstNudge));
-  const missing = data.analysis.posts.filter(finding => finding.signal === 'notAnalyzed').length;
+  const missing = postFindings.filter(finding => finding.signal === 'notAnalyzed').length;
   const item = highlight ? 'Highlight' : 'post';
   const journalUrl = api.runtime.getURL?.('index.html#journal') || '#journal';
   const footer = `<div class="result-actions">
@@ -363,7 +363,7 @@ function showResults(data) {
       : '<button class="text-link" id="save">Retry saving to journal</button>'}
   </div>`;
   shell(`${actions ? `<div class="action-scroll">${actions}</div>` : `<p class="empty-result">No clear climate actions in these ${highlight ? 'Highlights' : 'posts'}.</p>`}
-    ${missing ? `<p role="status">${missing} ${item}${missing === 1 ? '' : 's'} still need analysis. Scan for changes to retry.</p>` : ''}
+    ${missing ? `<p role="status">${missing === 1 ? `1 ${item} still needs analysis` : `${missing} ${item}s still need analysis`}. Scan for changes to retry.</p>` : ''}
     ${shareCandidates.length ? '<button class="secondary" id="review-share">Review & share photos</button>' : ''}
     <button class="secondary highlight-scan" id="other-scan">Scan ${highlight ? 'posts' : 'highlights'}</button>
     ${highlight ? '' : '<p class="highlight-note">Instagram may count opened Highlights as views.</p>'}`, footer);

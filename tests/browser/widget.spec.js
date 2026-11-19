@@ -4,6 +4,7 @@ import { readHighlightPage } from '../../extension/highlights.js';
 import { readPostPage } from '../../extension/collector.js';
 import { compressImage } from '../../extension/compress.js';
 import { ANALYSIS_POLICY_VERSION, parseModelAnalysis } from '../../src/analysis-contract.js';
+import { gridRevision } from '../../src/post-revision.js';
 const IMAGE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jM1sAAAAASUVORK5CYII=';
 function analysis() { return { summary: 'The sample includes a caption describing a plant-based lunch.', categories: Object.fromEntries(['transport','food','circular'].map(c => [c,{ supportive:c==='food'?10:0,higherImpact:0,uncertain:0,explanation:'Based on supplied posts.' }])), posts:Array.from({length:10},(_,i)=>({index:i+1,observation:'A plant-based meal is described.',category:'food',signal:'supportive',evidence:'Caption says vegan lunch.',confidence:'medium'})),limitations:'Curated posts are not a verified footprint.' }; }
 const profileHTML = `<html><head><title>Fictional Instagram profile</title></head><body style="margin:0;font-family:Arial;background:#fff"><aside style="position:fixed;top:0;left:0;width:200px;height:100vh;border-right:1px solid #ddd;padding:25px;font-size:25px">Instagram</aside><main style="margin-left:240px;max-width:850px;padding:40px"><header style="display:flex;gap:50px;min-height:210px"><img alt="sample profile picture" src="${IMAGE}" style="width:145px;height:145px;border-radius:50%;background:#e2e4db"/><div><h2>sample</h2><p>10 posts　 280 followers　 312 following</p><b>A fictional profile for testing</b></div></header><section style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px">${Array.from({length:10},(_,i)=>`<a href="/p/post${i}/"><img alt="Vegan lunch" src="${IMAGE}" style="width:100%;height:200px;background:${i%2?'#d6ddc3':'#d9ccb3'}"/></a>`).join('')}</section></main></body></html>`;
@@ -47,6 +48,9 @@ test('profile widget scans and saves posts, showing only dated actions', async (
   expect(await page.evaluate(()=>saved[0].posts.every(p=>p.publishedAt==='2024-02-29T18:00:00Z'))).toBe(true);
   expect(await page.evaluate(()=>saved[0].posts.every(p=>!p.images))).toBe(true);
   await expect(page.locator('touch-grass-scanned')).toHaveCount(10);
+  const secondTile = page.locator('a[href="/p/post1/"]');
+  await secondTile.evaluate(tile => tile.querySelector('touch-grass-scanned').remove());
+  await expect(secondTile.locator('touch-grass-scanned')).toHaveCount(1);
   await page.evaluate(() => { document.querySelector('a[href="/p/post0/"] img').alt = 'Updated caption'; window.edited = true; });
   await expect(page.locator('touch-grass-scanned')).toHaveCount(9);
   await widget.getByRole('button', { name: 'Scan for changes' }).click();
@@ -71,10 +75,11 @@ test('profile widget scans and saves posts, showing only dated actions', async (
   expect(errors).toEqual([]);
 });
 
-test('partial saved scans show available actions without exposing coverage details', async ({ page }) => {
+test('partial scans mark completed posts and explain why other checkmarks are missing', async ({ page }) => {
   const raw = analysis(); raw.posts = [raw.posts[0]];
   const parsed = parseModelAnalysis(JSON.stringify(raw), 10);
-  const saved = { id:'partial', username:'sample', analyzedAt:new Date().toISOString(), analysis:parsed, model:'test/vision', coverage:{postsRead:10,postsRequested:10,photos:10,captions:10,compressedBytes:1000,originalBytes:10000,warnings:parsed.coverage.notes}, posts:Array.from({length:10},(_,i)=>({url:`https://www.instagram.com/p/post${i}/`,caption:`Caption ${i+1}`})) };
+  const revision = gridRevision({ preview: IMAGE, alt: 'Vegan lunch', edited: false });
+  const saved = { id:'partial', username:'sample', analyzedAt:new Date().toISOString(), analysis:parsed, model:'test/vision', coverage:{postsRead:10,postsRequested:10,photos:10,captions:10,compressedBytes:1000,originalBytes:10000,warnings:parsed.coverage.notes}, posts:Array.from({length:10},(_,i)=>({url:`https://www.instagram.com/p/post${i}/`,caption:`Caption ${i+1}`, gridRevision: revision})) };
   await page.route('https://www.instagram.com/**',r=>r.fulfill({contentType:'text/html',body:profileHTML}));
   await page.goto('https://www.instagram.com/sample/');
   await page.evaluate(saved=>{window.chrome={runtime:{sendMessage:async()=>({ok:true})},storage:{local:{get:async()=>({'evergreen:personal:v1':{observations:[saved]}})}}};},saved);
@@ -83,6 +88,9 @@ test('partial saved scans show available actions without exposing coverage detai
   await expect(widget.locator('.action-list li')).toHaveCount(1);
   await expect(widget.locator('.action-list strong')).toHaveText('Date unknown');
   await expect(widget.locator('.action-list li')).toContainText('A plant-based meal is described.');
+  await expect(widget.getByRole('status')).toHaveText('9 posts still need analysis. Scan for changes to retry.');
+  await expect(page.locator('touch-grass-scanned')).toHaveCount(1);
+  await expect(page.locator('a[href="/p/post0/"] touch-grass-scanned')).toBeVisible();
   await expect(widget.getByText(/model findings|caption|collection notes|positive action spotted/i)).toHaveCount(0);
 });
 

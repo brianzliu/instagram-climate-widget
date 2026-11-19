@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createCommunityServer } from '../server/community.mjs';
 import { createServer } from '../server/index.mjs';
-import { postRevision } from '../src/post-revision.js';
+import { gridRevision, matchesGridRevision, postRevision } from '../src/post-revision.js';
 
 const token = 'fixture-token-for-a-publishing-profile';
 const first = {
@@ -64,6 +64,16 @@ test('post revisions ignore rotating signatures and change with the source capti
   assert.notEqual(await postRevision({ ...original, caption: 'I fixed my bike.' }), revision);
   assert.notEqual(await postRevision({ ...original, images: [{ url: 'https://a.cdninstagram.com/new.jpg' }] }), revision);
   assert.equal(await postRevision({ ...original, captionSource: 'missing' }), null);
+});
+
+test('grid revisions preserve checkmarks across Instagram thumbnail crops', () => {
+  const cover = { preview: 'https://a.cdninstagram.com/s640x640/1234_5678_n.jpg', alt: 'View from the trail', edited: false };
+  const saved = gridRevision(cover);
+  const resized = { ...cover, preview: 'https://b.cdninstagram.com/s320x320/1234_5678_n.jpg?token=new' };
+  assert.equal(matchesGridRevision(saved, resized), true);
+  assert.equal(matchesGridRevision(saved, { ...resized, alt: 'Updated caption' }), false);
+  assert.equal(matchesGridRevision(saved, { ...resized, edited: true }), false);
+  assert.equal(matchesGridRevision(saved, { ...resized, preview: resized.preview.replace('1234', '5678') }), false);
 });
 
 test('web uploads, likes and comments are durable and scoped to signed-in accounts', async t => {
