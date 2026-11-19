@@ -13,11 +13,11 @@ export function validOrigin(origin) {
 export function validateInput(body) {
   if (!body || !Array.isArray(body.posts) || body.posts.length < 1 || body.posts.length > MAX_PROFILE_POSTS) throw new Error(`Send between 1 and ${MAX_PROFILE_POSTS} posts.`);
   const photoCount = body.posts.reduce((count, post) => count + (Array.isArray(post?.images) ? post.images.length : 0), 0);
-  if (photoCount > MAX_ANALYSIS_PHOTOS) throw new Error(`Analysis is limited to ${MAX_ANALYSIS_PHOTOS} photos total. Reload the updated extension before trying again.`);
+  if (photoCount > MAX_ANALYSIS_PHOTOS) throw new Error(`Analysis is limited to ${MAX_ANALYSIS_PHOTOS} photos total.`);
   let images = 0;
   for (const post of body.posts) {
     if (!post || typeof post.caption !== 'string' || post.caption.length > 10000 || !Array.isArray(post.images)) throw new Error('Invalid caption or photo count.');
-    if (post.images.length > MAX_PHOTOS_PER_POST) throw new Error(`Each post is limited to ${MAX_PHOTOS_PER_POST} photos. Reload the updated extension before trying again.`);
+    if (post.images.length > MAX_PHOTOS_PER_POST) throw new Error(`Each post is limited to ${MAX_PHOTOS_PER_POST} photos.`);
     for (const image of post.images) {
       if (typeof image !== 'string' || image.length > 200000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(image)) throw new Error('Images must be compressed JPEG data URLs under 150 KB.');
       images++;

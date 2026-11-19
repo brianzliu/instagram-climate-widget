@@ -155,6 +155,11 @@ async function analyze() {
     showProgress('Checking scan settings…', 0);
     const health = await message({ type: 'HEALTH' });
     stillHere();
+    const olderPhotoLimit = (Number.isInteger(health.photoLimit) && health.photoLimit < MAX_ANALYSIS_PHOTOS)
+      || (Number.isInteger(health.photosPerPost) && health.photosPerPost < MAX_PHOTOS_PER_POST);
+    if (health.configured && olderPhotoLimit) {
+      throw new Error('The local API is using an older photo limit. Stop and restart it with npm run api, then scan again.');
+    }
     shareEnabled = health.publisher === username.toLowerCase();
     if (health.community) {
       const shared = await message({ type: 'COMMUNITY_PROFILE', username }).catch(() => null);

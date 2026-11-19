@@ -266,3 +266,24 @@ test('the avatar reveals the widget on the left, with keyboard and narrow-screen
   await expect(widget).toHaveAttribute('data-placement', 'left');
   expect(right(await widget.boundingBox())).toBeLessThan((await avatar.boundingBox()).x);
 });
+
+test('a stale local API prompts a restart before trying to collect photos', async ({ page }) => {
+  await page.route('https://www.instagram.com/**', route => route.fulfill({ contentType: 'text/html', body: profileHTML }));
+  await page.goto('https://www.instagram.com/sample/');
+  await page.evaluate(() => {
+    window.requests = [];
+    window.chrome = {
+      runtime: { sendMessage: async ({ type }) => {
+        window.requests.push(type);
+        return type === 'HEALTH' ? { configured: true, photoLimit: 20, photosPerPost: 2 } : {};
+      } },
+      storage: { local: { get: async () => ({}) } },
+    };
+  });
+  await page.addScriptTag({ content: await readFile('dist/chromium/content.js', 'utf8') });
+  const widget = page.locator('evergreen-profile-widget');
+  await widget.getByRole('button', { name: 'Scan posts' }).click();
+  await expect(widget.getByRole('alert')).toContainText('Stop and restart it with npm run api');
+  expect(await page.evaluate(() => requests)).not.toContain('COLLECT_POST');
+  expect(await page.evaluate(() => requests)).not.toContain('START_ANALYSIS');
+});
