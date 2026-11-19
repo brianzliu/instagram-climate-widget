@@ -98,8 +98,8 @@ export function createCommunityServer({ directory, tokens = {}, appDirectory = '
   function publicPost({ likes = [], comments = [], images, ...post }, profile, viewer, summary = false) {
     const sharedAt = post.sharedAt || profile.sharedAt;
     if (summary) {
-      const { id, revision, action, url } = post;
-      return { id, revision, action, url, sharedAt };
+      const { id, revision, action, url, publishedDate } = post;
+      return { id, revision, action, url, publishedDate, sharedAt };
     }
     return { ...post, username: profile.username, sharedAt, images, likeCount: likes.length,
       liked: likes.includes(viewer), comments };

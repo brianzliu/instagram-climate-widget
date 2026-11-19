@@ -44,6 +44,7 @@ test('community export is profile-scoped, durable, minimal and removable', async
   assert.deepEqual(profile.posts[0].images, first.images);
   const summary = await fetch(cloud + '/community/hiker?view=summary').then(r => r.json());
   assert.ok(summary.profile.posts.every(post => !post.images));
+  assert.equal(summary.profile.posts[0].publishedDate, first.publishedDate);
 
   const updated = { ...first, revision: 'b'.repeat(64), action: 'Led a park cleanup.' };
   assert.equal((await update(local + '/community/hiker', sender, [updated])).status, 200);

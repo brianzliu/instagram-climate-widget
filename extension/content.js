@@ -1,5 +1,6 @@
 import { profileFromDocument, gridPosts } from './collector.js';
 import { compressImage } from './compress.js';
+import { datedActions } from '../src/widget-dates.js';
 import { gridRevision, postRevision } from '../src/post-revision.js';
 import styles from './widget.css';
 import grassLogo from '../assets/icons/icon48.png';
@@ -14,29 +15,34 @@ let historical = new Map();
 const escape = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 async function message(data) { const response = await api.runtime.sendMessage(data); if (response?.error) throw new Error(response.error); return response; }
 
-function shell(body) {
+function shell(body, footer = '') {
+  const preview = collapsed ? actionList(sharedActions().slice(0, 3)) : '';
   shadow.innerHTML = `<style>${styles}</style>${collapsed
-    ? `<button class="collapsed" id="expand" aria-label="Open Touch Grass"${sharedProfile?.posts?.length ? ' aria-describedby="shared-tooltip"' : ''}><img class="grass-logo" src="${grassLogo}" alt="">Touch Grass</button>${sharedProfile?.posts?.length ? `<div id="shared-tooltip" class="profile-tooltip" role="tooltip">${escape(sharedSummary())}</div>` : ''}`
-    : `<div class="widget"><div class="widget-header"><img class="grass-logo" src="${grassLogo}" alt=""><span class="wordmark">Touch Grass</span><button class="close" id="collapse" aria-label="Collapse climate widget">×</button></div><div class="body">${body}</div><div class="foot"><button class="text-link" id="journal">My journal ↗</button></div></div>`}`;
+    ? `<button class="collapsed" id="expand" aria-label="Open Touch Grass"${preview ? ' aria-describedby="shared-tooltip"' : ''}><img class="grass-logo" src="${grassLogo}" alt="">Touch Grass</button>${preview ? `<div id="shared-tooltip" class="profile-tooltip" role="tooltip">${preview}</div>` : ''}`
+    : `<div class="widget"><div class="widget-header"><img class="grass-logo" src="${grassLogo}" alt=""><span class="wordmark">Touch Grass</span><button class="close" id="collapse" aria-label="Collapse climate widget">×</button></div><div class="body">${body}</div>${footer}</div>``;
   shadow.getElementById('collapse')?.addEventListener('click', () => { collapsed = true; render(); });
   shadow.getElementById('expand')?.addEventListener('click', () => { collapsed = false; render(); });
-  shadow.getElementById('journal')?.addEventListener('click', () => message({ type: 'OPEN_JOURNAL' }).catch(showError));
   queueMicrotask(positionWidget);
 }
-function sharedSummary() {
-  if (!sharedProfile?.posts?.length) return '';
-  const count = sharedProfile.posts.length;
-  return `${count} shared action${count === 1 ? '' : 's'}. ${sharedProfile.posts[0].action}`;
+
+function sharedActions() {
+  return datedActions((sharedProfile?.posts || []).map(post => ({ text: post.action, source: post })));
+}
+
+function actionList(actions) {
+  if (!actions.length) return '';
+  return `<ul class="action-list">${actions.map(({ label, text, nudge }) => `<li${nudge ? ' class="nudge"' : ''}>
+    <strong>${escape(label)}</strong>: ${escape(text)}${nudge ? '<button class="text-link" id="plan">Plan a change privately ↗</button>' : ''}
+  </li>`).join('')}</ul>`;
 }
 
 function render() {
   if (!shadow) return;
   if (result) return showResults(result);
-  shell(`<h2>@${escape(currentUsername)}</h2>
-    ${sharedSummary() ? `<p class="result-summary">${escape(sharedSummary())}</p><p class="duration">From their last share</p>` : ''}
+  const shared = actionList(sharedActions());
+  shell(`${shared ? `<div class="action-scroll">${shared}</div>` : ''}
     <p class="consent">New posts send compressed photos and captions to OpenRouter.</p>
-    <button class="primary" id="analyze" ${busy ? 'disabled' : ''}>${busy ? '<span class="spinner"></span>Scan in progress…' : 'Scan up to 10 posts'}</button>
-    <p class="duration">Max ${MAX_ANALYSIS_PHOTOS} photos total · up to ${MAX_PHOTOS_PER_POST} per post.</p>`);
+    <button class="primary" id="analyze" ${busy ? 'disabled' : ''}>${busy ? '<span class="spinner"></span>Scanning…' : 'Scan posts'}</button>`);
   shadow.getElementById('analyze')?.addEventListener('click', analyze);
 }
 
@@ -177,11 +183,12 @@ async function analyze() {
         }
         if (!finding && (images.length || (data.caption && data.captionSource === 'post heading'))) pending.push(i);
       }
+      const publication = [data, saved?.post, published].find(post => post?.publishedAt || post?.publishedDate) || data;
       collected.push({
         url: tile.url, revision: finding || (images.length > 0 && images.length === Math.min(photoBudget, data.images.length)) ? revision : null,
         gridRevision: key, caption: data.caption, captionSource: data.captionSource,
-        publishedAt: data.publishedAt || null, publishedDate: data.publishedDate || null,
-        dateSource: data.dateSource || 'unknown', images, warnings: data.warnings, isVideo: data.isVideo,
+        publishedAt: publication.publishedAt || null, publishedDate: publication.publishedDate || null,
+        dateSource: publication.dateSource || (publication === published ? 'shared post' : 'unknown'), images, warnings: data.warnings, isVideo: data.isVideo,
       });
     }
     stillHere();
@@ -264,44 +271,43 @@ async function analyze() {
 }
 
 function showResults(data) {
-  const { analysis, coverage } = data;
-  const signalNames = { supportive: 'Positive signal', higherImpact: 'Gentle nudge', uncertain: 'Needs context', notRelevant: 'No clear signal', notAnalyzed: 'Not analysed' };
-  const positive = analysis.posts.filter(post => post.signal === 'supportive').length;
-  const nudge = analysis.posts.find(post => post.signal === 'higherImpact' && !data.posts[post.index - 1]?.stale);
-  shell(`<h2>@${escape(data.username)}</h2><p class="result-summary">${escape(analysis.summary)}</p>
-    <p class="positive-count">${positive} positive ${positive === 1 ? 'action' : 'actions'} spotted</p>
-    ${nudge ? `<p class="nudge"><strong>One idea to try</strong> ${escape(nudge.observation)} <button class="text-link" id="plan">Plan a change privately ↗</button></p>` : ''}
-    <div class="coverage">${coverage.postsRead}/${coverage.postsRequested} posts read · ${coverage.photos} photos · ${coverage.captions} captions${coverage.reused ? ` · ${coverage.reused} reused` : ''}</div>
-    ${coverage.warnings.length ? `<p class="warnings">${coverage.warnings.length} collection notes. Some content may be missing.</p>` : ''}
-    <button class="details-toggle" id="details" aria-expanded="false">View evidence & collection notes ↓</button>
-    <div class="scroll" id="evidence" hidden>
-      <div class="findings">${analysis.posts.map(p => {
-        const source = data.posts[p.index - 1];
-        return `<div class="finding"><strong>Post ${p.index}<span class="badge">${escape(signalNames[p.signal] || p.signal)}</span></strong><p>${source?.stale ? 'Edited since the last scan. ' : ''}${escape(p.observation)}</p><p>${escape(p.evidence)}</p><p><b>Published:</b> ${escape(source?.publishedDate || source?.publishedAt || 'Unknown')}</p><p><b>Caption:</b> ${escape(source?.caption || 'Unavailable')}</p><span class="confidence">${p.fromCommunity ? 'Shared by the profile owner' : `${escape(p.confidence)} model confidence`}</span><a href="${escape(source?.url)}" target="_blank" rel="noreferrer">Original post ↗</a></div>`;
-      }).join('')}</div>
-      ${coverage.warnings.map(w => `<p class="collection-note">${escape(w)}</p>`).join('')}
-      <p class="limit-note">${escape(analysis.limitations)}</p>
-      <p class="duration">${escape(data.model)} · ${escape(new Date(data.analyzedAt).toLocaleString())}<br>${Math.round(coverage.compressedBytes / 1024)} KB uploaded</p>
-    </div>
-    <div class="result-actions">${data.savedToJournal ? '<span class="saved-state" role="status">✓ Saved to journal</span>' : '<button class="secondary" id="save">Save to my private journal</button>'}<button class="refresh-button" id="again" aria-label="Scan for changes" title="Scan for changes">↻</button></div>
-    ${shareCandidates.length ? '<button class="secondary" id="review-share">Review & share photos</button>' : ''}`);
-  if (analysis.coverage?.missingIndices?.length) {
-    const notice = document.createElement('p'); notice.className = 'warnings'; notice.setAttribute('role', 'status');
-    notice.textContent = `Model findings: ${analysis.coverage.analyzedPosts} of ${analysis.coverage.expectedPosts} posts. Some posts still need a scan.`;
-    shadow.getElementById('details')?.before(notice);
-  }
-  shadow.getElementById('details')?.addEventListener('click', e => { const area = shadow.getElementById('evidence'); area.hidden = !area.hidden; e.target.setAttribute('aria-expanded', String(!area.hidden)); e.target.textContent = area.hidden ? 'View evidence & collection notes ↓' : 'Hide evidence ↑'; positionWidget(); });
-  shadow.getElementById('save')?.addEventListener('click', async e => {
-    e.target.disabled = true;
+  const findings = (data.analysis.posts || []).flatMap(finding => {
+    const source = data.posts[finding.index - 1];
+    if (!source || source.stale || !['supportive', 'higherImpact'].includes(finding.signal) || !finding.observation?.trim()) return [];
+    return [{ text: finding.observation.trim(), source, nudge: finding.signal === 'higherImpact' }];
+  });
+  const dated = datedActions(findings);
+  const firstNudge = dated.find(action => action.nudge);
+  const actions = actionList(dated.filter(action => !action.nudge || action === firstNudge));
+  const journalUrl = api.runtime.getURL?.('index.html#journal') || '#journal';
+  const footer = `<div class="result-actions">
+    <button class="refresh-button" id="again" aria-label="Scan for changes" title="Scan for changes">↻</button>
+    ${data.savedToJournal
+      ? `<a class="saved-state" id="journal" href="${escape(journalUrl)}"><span aria-hidden="true">✓ </span>Saved to journal <span aria-hidden="true">↗</span></a>`
+      : '<button class="text-link" id="save">Retry saving to journal</button>'}
+  </div>`;
+  shell(`${actions ? `<div class="action-scroll">${actions}</div>` : '<p class="empty-result">No clear climate actions in these posts.</p>'}
+    ${shareCandidates.length ? '<button class="secondary" id="review-share">Review & share photos</button>' : ''}`, footer);
+
+  shadow.getElementById('journal')?.addEventListener('click', event => {
+    event.preventDefault();
+    message({ type: 'OPEN_JOURNAL' }).catch(showError);
+  });
+  shadow.getElementById('save')?.addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
     try {
-      await message({ type: 'SAVE_PROFILE', profile: data }); data.savedToJournal = true;
-      const state = document.createElement('span'); state.className = 'saved-state'; state.setAttribute('role', 'status'); state.textContent = '✓ Saved to journal'; e.target.replaceWith(state);
-    } catch { e.target.disabled = false; e.target.textContent = 'Save failed. Try again.'; }
+      await message({ type: 'SAVE_PROFILE', profile: data });
+      data.savedToJournal = true;
+      if (data === result) showResults(data);
+    } catch {
+      button.disabled = false;
+      button.textContent = 'Save failed. Try again.';
+    }
   });
   shadow.getElementById('plan')?.addEventListener('click', () => message({ type: 'OPEN_JOURNAL', view: 'plans' }).catch(showError));
   shadow.getElementById('again')?.addEventListener('click', analyze);
   shadow.getElementById('review-share')?.addEventListener('click', reviewShare);
-  positionWidget();
 }
 
 function reviewShare() {
