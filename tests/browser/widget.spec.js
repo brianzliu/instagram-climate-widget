@@ -87,6 +87,16 @@ test('collector reads full caption and advances a carousel without reading comme
   expect(result.publishedAt).toBe('2024-02-29T18:00:00.000Z');expect(result.dateSource).toBe('post permalink time');
 });
 
+test('collector selects the largest allowed srcset photo on each carousel slide', async ({ page }) => {
+  const html = `<main><article><h1>Carousel caption.</h1><img id="photo" src="https://media.cdninstagram.com/one-small.jpg" srcset="https://media.cdninstagram.com/one-small.jpg 320w, https://media.cdninstagram.com/one-large.jpg 1080w, https://example.com/untrusted.jpg 2000w" style="width:500px;height:500px"><button aria-label="Next">Next</button></article></main><script>document.querySelector('button').onclick=()=>{const img=document.getElementById('photo');img.src='https://media.cdninstagram.com/two-small.jpg';img.srcset='https://media.cdninstagram.com/two-large.jpg 2x, https://media.cdninstagram.com/two-small.jpg 1x';document.querySelector('button').remove();}</script>`;
+  await page.route('https://www.instagram.com/**', route => route.fulfill({ contentType: 'text/html', body: html }));
+  await page.route('https://media.cdninstagram.com/**', route => route.fulfill({ contentType: 'image/png', body: Buffer.from(IMAGE.split(',')[1], 'base64') }));
+  await page.route('https://example.com/**', route => route.abort());
+  await page.goto('https://www.instagram.com/p/test/');
+  const result = await page.evaluate(readPostPage);
+  expect(result.images.map(photo => photo.url)).toEqual(['https://media.cdninstagram.com/one-large.jpg', 'https://media.cdninstagram.com/two-large.jpg']);
+});
+
 test('unconfigured OpenRouter shows a setup error without collecting posts', async ({ page }) => {
   await page.route('https://www.instagram.com/**',r=>r.fulfill({contentType:'text/html',body:profileHTML}));await page.goto('https://www.instagram.com/sample/');
   await page.evaluate(()=>{window.requests=[];window.chrome={runtime:{sendMessage:async data=>{requests.push(data.type);return {configured:false};}},storage:{local:{get:async()=>({})}}};});

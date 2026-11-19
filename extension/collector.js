@@ -39,6 +39,22 @@ export async function readPostPage({ maxPhotos = 2 } = {}) {
   if (!publishedAt && !publishedDate) warnings.push('Published date unavailable. The journal will mark it unknown.');
   const images = new Map();
   let isVideo = false;
+  function mediaURL(value) {
+    try {
+      const url = new URL(value, location.href);
+      return url.protocol === 'https:' && /(^|\.)(cdninstagram\.com|fbcdn\.net)$/.test(url.hostname) ? url : null;
+    } catch { return null; }
+  }
+  function largestSource(img) {
+    // Width and density descriptors are alternatives within a valid srcset.
+    // Validate every candidate before selecting it, just as for src downloads.
+    const candidates = (img.getAttribute('srcset') || '').split(',').map(entry => {
+      const match = /^\s*(\S+)\s+(\d+(?:\.\d+)?)(w|x)\s*$/.exec(entry);
+      return match ? { url: mediaURL(match[1]), size: Number(match[2]) } : null;
+    }).filter(candidate => candidate?.url && candidate.size > 0);
+    candidates.sort((a, b) => b.size - a.size);
+    return candidates[0]?.url || mediaURL(img.currentSrc || img.src);
+  }
   function capture() {
     // Ignore profile avatars and comment images. Keep rendered post-sized media.
     for (const img of article.querySelectorAll('img')) {
@@ -46,8 +62,8 @@ export async function readPostPage({ maxPhotos = 2 } = {}) {
       const rect = img.getBoundingClientRect();
       if (rect.width < 180 || rect.height < 140 || !img.src || img.alt?.toLowerCase().includes('profile picture')) continue;
       if (img.closest('a[href^="/p/"], a[href^="/reel/"]')) continue;
-      let url; try { url = new URL(img.currentSrc || img.src); } catch { continue; }
-      if (!/(^|\.)(cdninstagram\.com|fbcdn\.net)$/.test(url.hostname)) continue;
+      const url = largestSource(img);
+      if (!url) continue;
       const key = url.pathname;
       if (!images.has(key)) images.set(key, { url: url.href, alt: (img.alt || '').slice(0, 500) });
     }
