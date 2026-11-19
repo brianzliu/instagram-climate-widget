@@ -1,5 +1,11 @@
 # MVP validation
 
+## Touch Grass 0.5.5
+
+The analyzer looks for everyday positives in all photos in a post, including nature appreciation, plant-forward food, repair, and reuse. It describes the visible clue and keeps uncertain claims tentative. Findings remain suggestions for human review. A photo or caption cannot establish a change in emissions.
+
+The browser fixture checks that a new analysis policy refreshes older model findings on the next scan, including unchanged posts. Review-approved community findings can still be reused. Automated tests use mocked model responses.
+
 ## Touch Grass 0.5.4
 
 The installed API was restarted after its health endpoint reported the old 20-photo limit. The replacement reports 50 photos per scan and five per post. The widget checks for an older reported limit before collecting posts and points to the API restart. A browser fixture exercises that check without sending a model request.
