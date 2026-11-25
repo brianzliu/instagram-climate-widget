@@ -67,6 +67,12 @@ test('profile widget scans and saves posts, showing only dated actions', async (
     .toEqual(Array(10).fill(ANALYSIS_POLICY_VERSION));
   await expect(widget.getByRole('link', { name: 'Saved to journal' })).toBeVisible();
   await page.screenshot({path:'test-results/profile-widget.png',fullPage:true});
+  const backToScan = widget.getByRole('button', { name: 'Back to scan options' });
+  await backToScan.press('Enter');
+  await expect(widget.getByRole('button', { name: 'Scan posts', exact: true })).toBeFocused();
+  await expect(widget.getByRole('button', { name: 'Scan highlights', exact: true })).toBeVisible();
+  await expect(page.locator('touch-grass-scanned')).toHaveCount(10);
+  expect(await page.evaluate(() => saved.length)).toBe(3);
   await page.evaluate(()=>{history.pushState({},'', '/anotherprofile/'); document.querySelector('header h2').textContent='anotherprofile';});
   await expect(widget.getByRole('button', { name: 'Scan posts', exact: true })).toBeVisible();
   await expect(widget.getByText('@anotherprofile', { exact: true })).toHaveCount(0);

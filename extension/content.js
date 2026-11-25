@@ -9,6 +9,7 @@ import { MAX_ANALYSIS_PHOTOS, MAX_PHOTOS_PER_POST, MAX_PROFILE_POSTS } from '../
 
 const api = globalThis.browser || chrome;
 let host, shadow, profile, currentUsername, busy = false, canceled = false, result = null, collapsed = false;
+let showScanOptions = false;
 let sharedProfile, shareEnabled, shareCandidates = [], scanContext = 0;
 const markers = new Map();
 const changedPosts = new Set();
@@ -87,13 +88,20 @@ function actionList(actions) {
 
 function render() {
   if (!shadow) return;
-  if (result) return showResults(result);
+  if (result && !showScanOptions) return showResults(result);
   const shared = actionList(sharedActions());
   shell(`${shared ? `<div class="action-scroll">${shared}</div>` : ''}
     <button class="primary" id="analyze" ${busy ? 'disabled' : ''}>${busy ? '<span class="spinner"></span>Scanning…' : 'Scan posts'}</button>
     <button class="secondary highlight-scan" id="highlights" ${busy ? 'disabled' : ''}>Scan highlights</button>`);
   shadow.getElementById('analyze')?.addEventListener('click', () => analyze());
   shadow.getElementById('highlights')?.addEventListener('click', () => analyze(true));
+}
+
+function backToScanOptions(event) {
+  keepWidgetOpen();
+  showScanOptions = true;
+  render();
+  if (event.detail === 0) shadow.getElementById('analyze')?.focus();
 }
 
 function updateMarkers() {
@@ -139,7 +147,7 @@ function showError(error, highlight = false) {
   if (!shadow) return;
   shell(`<p class="error" role="alert">${escape(error.message || error)}</p><button class="primary" id="retry">Try again</button><button class="text-link highlight-scan" id="back-to-scan">Back</button>`);
   shadow.getElementById('retry')?.addEventListener('click', () => analyze(highlight));
-  shadow.getElementById('back-to-scan')?.addEventListener('click', render);
+  shadow.getElementById('back-to-scan')?.addEventListener('click', backToScanOptions);
 }
 
 async function analyze(highlight = false) {
@@ -327,6 +335,7 @@ async function analyze(highlight = false) {
     }) : [];
     for (const [i, post] of next.posts.entries()) historical.set(post.url, { post, finding: combined[i] });
     result = next;
+    showScanOptions = false;
     changedPosts.clear();
     updateMarkers();
     showResults(result);
@@ -364,7 +373,7 @@ function showResults(data) {
   shell(`${actions ? `<div class="action-scroll">${actions}</div>` : `<p class="empty-result">No clear climate actions in these ${highlight ? 'Highlights' : 'posts'}.</p>`}
     ${missing ? `<p role="status">${missing === 1 ? `1 ${item} still needs analysis` : `${missing} ${item}s still need analysis`}. Scan for changes to retry.</p>` : ''}
     ${shareCandidates.length ? '<button class="secondary" id="review-share">Review & share photos</button>' : ''}
-    <button class="secondary highlight-scan" id="other-scan">Scan ${highlight ? 'posts' : 'highlights'}</button>`, footer);
+    <button class="secondary highlight-scan" id="back-to-scan">Back to scan options</button>`, footer);
 
   shadow.getElementById('journal')?.addEventListener('click', event => {
     event.preventDefault();
@@ -376,7 +385,7 @@ function showResults(data) {
     try {
       await message({ type: 'SAVE_PROFILE', profile: data });
       data.savedToJournal = true;
-      if (data === result) showResults(data);
+      if (data === result && button.isConnected) render();
     } catch {
       button.disabled = false;
       button.textContent = 'Save failed. Try again.';
@@ -384,7 +393,7 @@ function showResults(data) {
   });
   shadow.getElementById('plan')?.addEventListener('click', () => message({ type: 'OPEN_JOURNAL', view: 'plans' }).catch(showError));
   shadow.getElementById('again')?.addEventListener('click', () => analyze(highlight));
-  shadow.getElementById('other-scan')?.addEventListener('click', () => analyze(!highlight));
+  shadow.getElementById('back-to-scan')?.addEventListener('click', backToScanOptions);
   shadow.getElementById('review-share')?.addEventListener('click', reviewShare);
 }
 
@@ -498,6 +507,7 @@ function mount() {
   if (host?.isConnected && currentUsername === next.username) { positionWidget(); updateMarkers(); return; }
   if (host) { keepWidgetOpen(); canceled = true; host.remove(); message({ type: 'CANCEL_CAPTURE' }).catch(() => {}); }
   currentUsername = next.username; result = null; sharedProfile = null; shareEnabled = false; shareCandidates = []; changedPosts.clear(); historical = new Map(); scanContext++; updateMarkers(); collapsed = false;
+  showScanOptions = false;
   host = document.createElement('evergreen-profile-widget'); host.setAttribute('aria-label', 'Touch Grass climate profile insights');
   shadow = host.attachShadow({ mode: 'open' });
   host.addEventListener('pointerenter', () => clearTimeout(hoverTimer));
