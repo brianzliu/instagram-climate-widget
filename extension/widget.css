@@ -67,4 +67,4 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 .highlight-scan { margin-top: 10px; }
-.body .highlight-note { margin: 4px 0 0; font-size: 10px; }
+.secondary.highlight-scan { width: 100%; font-size: 11px; }

@@ -91,8 +91,7 @@ function render() {
   const shared = actionList(sharedActions());
   shell(`${shared ? `<div class="action-scroll">${shared}</div>` : ''}
     <button class="primary" id="analyze" ${busy ? 'disabled' : ''}>${busy ? '<span class="spinner"></span>Scanning…' : 'Scan posts'}</button>
-    <button class="secondary highlight-scan" id="highlights" ${busy ? 'disabled' : ''}>Scan highlights</button>
-    <p class="highlight-note">Instagram may count opened Highlights as views.</p>`);
+    <button class="secondary highlight-scan" id="highlights" ${busy ? 'disabled' : ''}>Scan highlights</button>`);
   shadow.getElementById('analyze')?.addEventListener('click', () => analyze());
   shadow.getElementById('highlights')?.addEventListener('click', () => analyze(true));
 }
@@ -365,8 +364,7 @@ function showResults(data) {
   shell(`${actions ? `<div class="action-scroll">${actions}</div>` : `<p class="empty-result">No clear climate actions in these ${highlight ? 'Highlights' : 'posts'}.</p>`}
     ${missing ? `<p role="status">${missing === 1 ? `1 ${item} still needs analysis` : `${missing} ${item}s still need analysis`}. Scan for changes to retry.</p>` : ''}
     ${shareCandidates.length ? '<button class="secondary" id="review-share">Review & share photos</button>' : ''}
-    <button class="secondary highlight-scan" id="other-scan">Scan ${highlight ? 'posts' : 'highlights'}</button>
-    ${highlight ? '' : '<p class="highlight-note">Instagram may count opened Highlights as views.</p>'}`, footer);
+    <button class="secondary highlight-scan" id="other-scan">Scan ${highlight ? 'posts' : 'highlights'}</button>`, footer);
 
   shadow.getElementById('journal')?.addEventListener('click', event => {
     event.preventDefault();
