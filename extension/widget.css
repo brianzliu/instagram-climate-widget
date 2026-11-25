@@ -5,9 +5,9 @@ button { cursor: pointer; border: 0; background: none; }
 button:disabled { cursor: default; opacity: .6; }
 button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid #7f9d52; outline-offset: 3px; }
 .widget { border: 1px solid #e0e7d7; border-radius: 18px; background: #fafbf7; box-shadow: 0 8px 32px #273c2014; overflow: hidden; }
-.widget-header { display: flex; align-items: center; gap: 8px; padding: 14px 17px; }
-.grass-logo { display: block; width: 29px; height: 29px; flex-shrink: 0; }
-.wordmark { font-size: 19px; font-weight: 750; letter-spacing: -.8px; }
+.widget-header { display: flex; align-items: center; gap: 5px; padding: 10px 19px; }
+.grass-logo { display: block; width: 20px; height: 20px; object-fit: contain; flex-shrink: 0; }
+.wordmark { font-size: 11px; font-weight: 650; }
 .close { margin-left: auto; padding: 0 2px; color: #98a58a; font-size: 20px; line-height: 1; border-radius: 4px; }
 .close:hover { color: #294b35; }
 .body { padding: 3px 19px 17px; }

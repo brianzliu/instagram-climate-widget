@@ -4,7 +4,7 @@ import { compressImage } from './compress.js';
 import { datedActions } from '../src/widget-dates.js';
 import { gridRevision, matchesGridRevision, postRevision } from '../src/post-revision.js';
 import styles from './widget.css';
-import grassLogo from '../assets/icons/icon48.png';
+import grassLogo from '../assets/icons/widget-mascot.png';
 import { MAX_ANALYSIS_PHOTOS, MAX_PHOTOS_PER_POST, MAX_PROFILE_POSTS } from '../src/analysis-limits.js';
 
 const api = globalThis.browser || chrome;
