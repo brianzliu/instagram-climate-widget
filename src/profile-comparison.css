@@ -1,0 +1,69 @@
+.profile-comparison {
+  margin-bottom: 38px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: #fffefa;
+}
+
+.profile-comparison-header,
+.profile-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 24px;
+  padding: 18px clamp(12px, 3vw, 26px);
+}
+
+.profile-comparison-header h2 { font-size: 1.35rem; }
+.profile-selector { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: .95rem; color: var(--muted); }
+.profile-selector select { max-width: 100%; border: 1px solid var(--line); border-radius: 10px; background: #fff; padding: 7px 12px; color: var(--green); }
+
+.profile-comparison-table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; font-size: 1rem; }
+.profile-metric-column { width: 30%; }
+.profile-comparison-table th, .profile-comparison-table td { padding: 10px clamp(8px, 2.5vw, 24px); overflow-wrap: anywhere; }
+.profile-comparison-table thead th { vertical-align: top; }
+.profile-comparison-table thead td { border: 0; }
+.profile-comparison-table tbody th, .profile-comparison-table tbody td { border-top: 1px solid var(--line); }
+.profile-comparison-table tbody tr:nth-child(2n) { background: #f9faf2; }
+.profile-comparison-table tbody th { font-weight: 500; color: var(--muted); }
+.profile-comparison-table tbody td { font-variant-numeric: tabular-nums; }
+
+.profile-column { min-height: 62px; padding: 10px 12px; border-radius: 12px 12px 12px 4px; }
+.profile-column-mine { background: var(--lime); }
+.profile-column-peer { background: var(--lilac); }
+.profile-column-name, .profile-column-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; }
+.profile-column-name strong, .profile-column-name small, .profile-scan-needed { display: block; }
+.profile-column-name small, .profile-scan-needed { color: var(--muted); font-size: .8rem; font-weight: 450; }
+.profile-column-tools:empty { display: none; }
+.profile-column-tools { margin-top: 3px; }
+.profile-column-tools .icon-button { width: 32px; height: 29px; }
+.profile-column-tools .icon-button:hover { background: #fffefa; }
+.profile-letter { display: grid; place-items: center; width: 29px; height: 29px; background: #fffefa; border-radius: 50%; }
+
+.profile-finding-count { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.profile-finding-track { height: 8px; flex: 1; border-radius: 9px; background: #e8efdb; overflow: hidden; }
+.profile-finding-track i { display: block; height: 100%; border-radius: inherit; background: #789a52; }
+.profile-findings-peer .profile-finding-track { background: #eee7fa; }
+.profile-findings-peer .profile-finding-track i { background: #9c80bc; }
+.profile-finding-count strong { min-width: 1.4ch; text-align: end; font-weight: 600; }
+.profile-no-data, .profile-comparison-note { color: var(--muted); font-size: .875rem; }
+.profile-comparison-note { border-top: 1px solid var(--line); padding: 12px clamp(12px, 3vw, 26px); }
+.profile-reactions { border-top: 1px solid var(--line); font-size: .95rem; }
+.profile-reactions > span { max-width: 100%; overflow-wrap: anywhere; }
+.profile-reactions > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.profile-reactions button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; background: #fff; }
+.profile-reactions button:hover { background: #f3f7e9; }
+.profile-reactions button[aria-pressed="true"] { border-color: #91aa6f; background: var(--lime); }
+.profile-reactions button[aria-pressed="true"] svg { fill: #a5be7f; }
+
+.profile-comparison-empty { display: grid; justify-items: center; text-align: center; gap: 16px; padding: 46px 16px; border: 1px dashed var(--line); border-radius: 20px; }
+.profile-comparison-empty h2 { font-size: 1.35rem; }
+
+@media (max-width: 500px) {
+  .profile-comparison-table { font-size: .875rem; }
+  .profile-metric-column { width: 34%; }
+  .profile-column { padding: 7px; }
+  .profile-column-name .profile-letter { display: none; }
+}
