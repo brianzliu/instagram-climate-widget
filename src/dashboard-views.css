@@ -1,0 +1,354 @@
+.overview-stats > div > strong {
+  margin-top: 2px;
+}
+
+.overview-stat-note {
+  color: var(--muted);
+  font-size: .9rem;
+}
+
+.overview-action-list,
+.overview-peer-streaks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.overview-action-list li,
+.overview-peer-streaks li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding: 5px 0;
+  border-top: 1px solid #30452a26;
+  font-size: .9rem;
+}
+
+.overview-action-list li > span,
+.overview-peer-streaks li > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-action-list time,
+.overview-peer-streaks li > span:last-child {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.overview-peer-streaks > span {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--muted);
+  font-size: .875rem;
+}
+
+.overview-stats .overview-peer-link {
+  align-self: flex-start;
+  font-weight: 500;
+}
+
+.overview-feature-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(135px, 195px);
+  align-items: start;
+  gap: clamp(12px, 2vw, 24px);
+  margin-top: 30px;
+}
+
+.overview-trend,
+.overview-recap-link {
+  padding: clamp(14px, 3vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+
+.overview-trend {
+  background: #fffefa;
+}
+
+.overview-trend h2 {
+  font-size: 1.25rem;
+  letter-spacing: -.25px;
+}
+
+.overview-recap-link {
+  background: var(--lilac);
+  border-color: #c9b9e3;
+  border-bottom-right-radius: 8px;
+}
+
+.overview-recap-link > svg {
+  color: #61547a;
+}
+
+.overview-recap-link h3 {
+  margin: 9px 0 5px;
+  font-size: 1.5rem;
+  line-height: 1.1;
+}
+
+.overview-chart .bar-track {
+  min-width: 0;
+  padding: 0;
+  border-radius: 6px;
+}
+
+.overview-chart button.bar-track:hover .action-bar,
+.overview-chart button.bar-track:focus-visible .action-bar {
+  background: #355f49;
+}
+
+.overview-chart button.bar-track:focus-visible {
+  outline-offset: 1px;
+}
+
+.chart-detail {
+  --tooltip-width: min(16rem, 100%);
+  position: absolute;
+  z-index: 2;
+  bottom: calc(26px + (100% - 27px) * var(--height));
+  left: clamp(0px, calc(var(--position) - var(--tooltip-width) / 2), calc(100% - var(--tooltip-width)));
+  width: var(--tooltip-width);
+  padding: 11px 13px;
+  border: 1px solid #526a51;
+  border-radius: 13px;
+  background: #253e2e;
+  color: #fffefa;
+  box-shadow: 0 5px 15px #253e2e2b;
+  font-size: .875rem;
+}
+
+.chart-detail strong {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: #d5f38c;
+  font-weight: 600;
+}
+
+.chart-detail ul {
+  margin: 5px 0 0;
+  padding-left: 1.1em;
+}
+
+.chart-detail li {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.chart-detail li + li {
+  margin-top: 3px;
+}
+
+.chart-detail p {
+  margin-top: 4px;
+}
+
+.recap-ticket {
+  --recap-lavender: #f1e7fd;
+  --recap-yellow: #f4d583;
+  --recap-lime: #d5f38c;
+  --recap-dark: #243c2f;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--recap-dark);
+  border-radius: clamp(16px, 3vw, 28px);
+  color: var(--recap-lavender);
+}
+
+.recap-ticket-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 1.45fr);
+  align-items: center;
+  gap: clamp(20px, 4vw, 54px);
+  padding: clamp(22px, 5vw, 52px);
+}
+
+.recap-ticket-summary > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 1rem;
+}
+
+.recap-fictional {
+  padding: 1px 7px;
+  background: var(--recap-yellow);
+  color: var(--recap-dark);
+  border-radius: 6px;
+  font-size: .875rem;
+}
+
+.recap-ticket-count {
+  display: grid;
+  margin: 18px 0 24px;
+}
+
+.recap-ticket-count strong {
+  color: var(--recap-lime);
+  font-size: clamp(4rem, 10vw, 8rem);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.07em;
+  line-height: .88;
+  overflow-wrap: anywhere;
+}
+
+.recap-ticket-count > span {
+  margin-top: 8px;
+  font-size: clamp(1.25rem, 2.8vw, 2rem);
+  line-height: 1.1;
+}
+
+.recap-ticket-facts {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  font-size: .95rem;
+}
+
+.recap-ticket-facts > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  border-bottom: 1px solid #b4d5b13d;
+}
+
+.recap-ticket-facts dd {
+  margin: 0;
+  color: var(--recap-yellow);
+  font-weight: 600;
+  font-size: 1.15rem;
+}
+
+.recap-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: stretch;
+  gap: clamp(3px, .7vw, 8px);
+}
+
+.recap-weekday {
+  text-align: center;
+  color: #d9d8dd;
+  font-size: clamp(.675rem, 1.4vw, .9rem);
+}
+
+.recap-day {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  flex-wrap: wrap;
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: clamp(3px, .65vw, 9px);
+  border-radius: clamp(4px, .9vw, 10px);
+  background: #405746;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(.75rem, 1.5vw, 1.125rem);
+  line-height: 1;
+}
+
+.recap-day[data-activity="1"] {
+  background: var(--recap-lime);
+  color: var(--recap-dark);
+}
+
+.recap-day[data-activity="2"] {
+  background: var(--recap-yellow);
+  color: var(--recap-dark);
+}
+
+.recap-day small {
+  align-self: end;
+  margin-left: auto;
+  padding: 2px 3px;
+  border-radius: 4px;
+  background: #243c2f22;
+  font-size: .75rem;
+}
+
+.recap-calendar-day {
+  grid-template-columns: minmax(0, 160px);
+  justify-content: center;
+}
+
+.recap-calendar-day .recap-day {
+  padding: 15px;
+  font-size: 2rem;
+}
+
+.recap-calendar-day .recap-day small {
+  padding: 4px 6px;
+  font-size: 1rem;
+}
+
+.recap-ticket-stub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 20px clamp(22px, 5vw, 52px);
+  border-top: 1px dashed #b4d5b1a8;
+  background: #344e3c;
+}
+
+.recap-ticket-stub > div {
+  min-width: 0;
+}
+
+.recap-ticket-stub span {
+  display: block;
+  color: var(--recap-yellow);
+  font-size: .9rem;
+}
+
+.recap-ticket-stub p {
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+}
+
+.recap-ticket-stub .button {
+  flex-shrink: 0;
+  border-color: var(--recap-lavender);
+  background: var(--recap-lavender);
+  color: var(--recap-dark);
+}
+
+.recap-ticket-stub .button:hover {
+  background: #fff;
+}
+
+@media (max-width: 570px) {
+  .stats-row.overview-stats,
+  .overview-feature-row,
+  .recap-ticket-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .overview-recap-link {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+
+  .overview-recap-link h3 {
+    margin: 0 auto 0 0;
+  }
+
+  .recap-ticket-stub {
+    align-items: start;
+    flex-direction: column;
+  }
+}
