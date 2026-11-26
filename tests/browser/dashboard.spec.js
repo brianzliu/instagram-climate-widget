@@ -47,12 +47,21 @@ test('Instagram observations use published dates, keep unknown dates visible, an
       {id:'instagram:today',username:'example',url:'https://www.instagram.com/p/today/',caption:'A plant-based meal.',publishedDate:today,dateSource:'page publication metadata',analyzedAt:new Date().toISOString(),finding:{category:'food',signal:'supportive',observation:'A current food observation.',evidence:'Caption evidence.',confidence:'medium'}},
       {id:'instagram:unknown',username:'another',url:'https://www.instagram.com/p/unknown/',caption:'Undated caption.',publishedAt:null,publishedDate:null,dateSource:'unknown',analyzedAt:new Date().toISOString(),finding:null},
     ];
-    localStorage.setItem('evergreen:personal:v1',JSON.stringify({version:1,actions:[],observations:[],observedPosts,responses:[]}));
+    const photo = document.createElement('canvas');
+    photo.width = photo.height = 64;
+    const observations = [{ username: 'Example', avatar: photo.toDataURL('image/jpeg'), posts: [] }];
+    localStorage.setItem('evergreen:personal:v1',JSON.stringify({version:1,actions:[],observations,observedPosts,responses:[]}));
   },{today});
   await page.goto('http://127.0.0.1:5173/#journal');await page.getByRole('button',{name:'Start my journal'}).click();
   await expect(page.getByRole('tab',{name:'Instagram observations (3)'})).toHaveAttribute('aria-selected','true');
   await expect(page.getByText('May 3, 2023',{exact:true})).toBeVisible();
-  await expect(page.locator('.observation-published time').filter({hasText:'Published date unknown'})).toBeVisible();
+  await expect(page.locator('.observation-meta time').filter({hasText:'Published date unknown'})).toBeVisible();
+  const profile = page.locator('.observation-profile').filter({ has: page.getByRole('heading', { name: '@example' }) });
+  await expect(profile.locator('.observation-entry')).toHaveCount(2);
+  await expect(profile.locator('img')).toHaveJSProperty('naturalWidth', 64);
+  await expect(profile.getByText('An older bus journey.')).toBeVisible();
+  await expect(profile.getByText('The caption describes a journey.')).toBeVisible();
+  await expect(page.getByText(/posts are grouped|needs review|caption & evidence/i)).toHaveCount(0);
   await page.getByLabel('Observation dates').selectOption('period');
   await expect(page.getByText('A current food observation.',{exact:true})).toBeVisible();
   await expect(page.getByText('An older transport observation.',{exact:true})).toHaveCount(0);
@@ -67,12 +76,10 @@ test('Instagram observations use published dates, keep unknown dates visible, an
   await expect(page.getByRole('heading', { name: 'This recap is still growing' })).toBeVisible();
   await page.getByRole('button', { name: 'Journal', exact: true }).click();
   await page.getByLabel('Observation dates').selectOption('period');
-  await page.getByRole('button', { name: 'Review for my journal' }).click();
-  await page.getByRole('dialog').getByLabel('Action', { exact: true }).fill('Made a vegan lunch.');
-  await page.getByRole('button', { name: 'Confirm and save' }).click();
-  await expect(page.getByText('Saved to your actions')).toBeVisible();
+  await expect(page.getByText('A current food observation.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review for my journal' })).toHaveCount(0);
   await page.getByRole('tab', { name: 'My actions' }).click();
-  await expect(page.getByText('Made a vegan lunch.')).toBeVisible();
+  await expect(page.getByText('Your journal has room to grow.')).toBeVisible();
 });
 
 test('small screen layout stays within the viewport and supports keyboard dialogs', async ({ page }) => {

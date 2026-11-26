@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, ArrowUpRight, BarChart3, CalendarDays, Check, ChevronLeft, ChevronRight, Download, ExternalLink, HelpCircle, Images, Instagram, LayoutDashboard, Leaf, List, LoaderCircle, Plus, Settings2, Sparkles, Sprout, Trash2, Users, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, BarChart3, CalendarDays, Check, ChevronLeft, ChevronRight, Download, ExternalLink, HelpCircle, Images, Instagram, LayoutDashboard, List, LoaderCircle, Plus, Settings2, Sparkles, Sprout, Trash2, Users, X } from 'lucide-react';
 import { ACTIONS, createAction, dateKey, inRange, periodRange } from './domain.js';
 import { downloadFile, extensionAPI, getValue, setValue, JOURNAL_KEYS, loadJournal, changeJournal } from './storage.js';
 import { journalObservations } from './journal-observations.js';
 import { normalizeInstagramHandle } from './profile-comparison.js';
 import ProfileComparison from './ProfileComparison.jsx';
+import ProfileObservations from './ProfileObservations.jsx';
 import GalleryImport from './GalleryImport.jsx';
 import { Overview, ClimateWrapped } from './DashboardViews.jsx';
 import { recapSvg } from './dashboard-recap.js';
@@ -65,13 +66,13 @@ function InstagramHandleForm({ handle, onSave }) {
   </form>;
 }
 
-function ActionForm({ onSave, onClose, post, plan, allowPhotos = false }) {
-  const [kind, setKind] = useState(post || plan ? 'custom' : 'bus');
+function ActionForm({ onSave, onClose, plan, allowPhotos = false }) {
+  const [kind, setKind] = useState(plan ? 'custom' : 'bus');
   const [customTopic, setCustomTopic] = useState('');
   const [miles, setMiles] = useState('');
   const topic = kind === 'custom' ? customTopic : comparisonTopic({ kind });
-  const [title, setTitle] = useState(post?.finding?.observation.slice(0, 600) || '');
-  const [date, setDate] = useState(post?.date || (post ? '' : dateKey()));
+  const [title, setTitle] = useState('');
+  const [date, setDate] = useState(dateKey);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -82,7 +83,7 @@ function ActionForm({ onSave, onClose, post, plan, allowPhotos = false }) {
     if (preparing) return;
     setSaving(true);
     try {
-      const action = createAction({ kind, title, date, note, source: post ? 'instagram' : plan ? 'next-step' : 'manual', sourcePostId: post?.id,
+      const action = createAction({ kind, title, date, note, source: plan ? 'next-step' : 'manual',
         comparisonTopic: kind === 'custom' ? customTopic : undefined,
         tripMiles: topic === 'travel' && miles !== '' ? Number(miles) : undefined });
       await onSave(photos.length ? { ...action, photos } : action);
@@ -90,15 +91,14 @@ function ActionForm({ onSave, onClose, post, plan, allowPhotos = false }) {
     } catch (e) { setError(e.message); }
     finally { setSaving(false); }
   }}>
-    {post ? <p>Review the suggested description and date. Save it only if you took this action.</p>
-      : plan ? <p>What did you do when you tried this change?</p> : <label>What did you do?<select value={kind} onChange={e => { setKind(e.target.value); setMiles(''); }}>{ACTIONS.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}<option value="custom">Write my own</option></select></label>}
+    {plan ? <p>What did you do when you tried this change?</p> : <label>What did you do?<select value={kind} onChange={e => { setKind(e.target.value); setMiles(''); }}>{ACTIONS.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}<option value="custom">Write my own</option></select></label>}
     {kind === 'custom' && <label>Action<input required maxLength={600} value={title} onChange={e => setTitle(e.target.value)} /></label>}
     <label>When?<input type="date" required max={dateKey()} value={date} onChange={e => setDate(e.target.value)} /></label>
-    {!post && <label>Notes <span className="muted">optional</span><textarea maxLength={600} rows={3} value={note} placeholder="What made this possible?" onChange={e => setNote(e.target.value)} /></label>}
+    <label>Notes <span className="muted">optional</span><textarea maxLength={600} rows={3} value={note} placeholder="What made this possible?" onChange={e => setNote(e.target.value)} /></label>
     <ComparisonFields topic={topic} setTopic={kind === 'custom' ? setCustomTopic : undefined} miles={miles} setMiles={setMiles} />
-    {allowPhotos && !post && <PhotoPicker images={photos} onChange={setPhotos} onBusy={setPreparing} />}
+    {allowPhotos && <PhotoPicker images={photos} onChange={setPhotos} onBusy={setPreparing} />}
     {error && <p role="alert" className="error">{error}</p>}
-    <button disabled={saving || preparing} className="button primary full">{saving ? 'Saving…' : post ? 'Confirm and save' : 'Save action'}<Check size={16} /></button>
+    <button disabled={saving || preparing} className="button primary full">{saving ? 'Saving…' : 'Save action'}<Check size={16} /></button>
   </form>;
 }
 
@@ -108,27 +108,10 @@ function ActivityList({ actions, onDelete, onCompare }) {
   return <div className="activity-list">{sorted.map(a => <div className="activity" key={a.id}><span className="category-icon transport"><Sprout size={19} /></span><div className="activity-main"><strong>{a.title}</strong>{a.note && <p>{a.note}</p>}<ActionPhotos images={a.photos} label="Journal photo" className="journal-photos" /></div><div className="activity-date"><span>{new Date(`${a.date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span><small>{a.source === 'instagram' ? 'From Instagram' : a.source === 'gallery' ? 'From photo gallery' : a.source === 'next-step' ? 'Change tried' : 'Self-reported'}</small></div>{onCompare && <button className="icon-button activity-compare" aria-label={`Edit climate comparison for ${a.title}`} title="Edit climate comparison" onClick={() => onCompare(a)}><BarChart3 size={15} /></button>}<button className="icon-button delete-action" aria-label={`Delete ${a.title} on ${a.date}`} onClick={() => onDelete(a.id)}><Trash2 size={15} /></button></div>)}</div>;
 }
 
-function ObservationList({ posts, reviewed, onReview, onPlan }) {
-  if (!posts.length) return <div className="empty"><Users size={32} /><h3>No Instagram observations here yet.</h3><p>Completed profile analyses are logged automatically. Try a different date or scan a profile.</p></div>;
-  return <div className="observation-list">{posts.map(post => {
-    return <article className="observation-entry" key={post.id}>
-      <div className="observation-heading"><span className="category-icon transport"><Leaf size={19} /></span><div><strong>@{post.username}</strong><span className="observation-status">{post.stale ? 'Edited since last scan' : post.finding?.fromCommunity ? 'Reviewed by the profile owner' : 'Model suggestion · needs review'}</span></div><div className="observation-published"><time dateTime={post.publishedAt || post.publishedDate || undefined}>{post.date ? new Date(`${post.date}T12:00:00`).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : 'Published date unknown'}</time><small>Published</small></div></div>
-      <p>{post.finding?.observation || 'No model finding available for this post.'}</p>
-      {post.finding?.signal === 'supportive' && !post.stale && !post.finding.fromCommunity && (reviewed.has(post.id)
-        ? <p className="muted">Saved to your actions</p>
-        : <button className="text-button" onClick={() => onReview(post)}>Review for my journal <ArrowRight size={14} /></button>)}
-      {onPlan && !post.stale && post.finding?.signal === 'higherImpact' && <button className="text-button" onClick={() => onPlan(post.finding.observation)}>Plan an alternative <ArrowRight size={14} /></button>}
-      <details><summary>Caption & evidence</summary><p className="observation-caption">{post.caption || 'Caption unavailable.'}</p><p>{post.finding?.evidence || 'No evidence returned.'}</p><p className="muted">{post.finding ? `${post.finding.confidence} model confidence · ${post.finding.signal}` : 'Unanalysed'} · Date source: {post.dateSource}</p></details>
-      <div className="observation-footer"><span>Analysed {post.analyzedAt ? new Date(post.analyzedAt).toLocaleDateString() : 'at an unknown time'}</span><a href={post.url} target="_blank" rel="noreferrer">{post.sourceType === 'highlight' ? `Original Highlight · ${post.highlightTitle}` : 'Original post'}<ExternalLink size={12} /></a></div>
-    </article>;
-  })}</div>;
-}
-
 export default function App() {
   const [page, setPage] = useState(() => isCommunityRoute() ? 'profiles' : 'overview'); const [mode, setMode] = useState(() => extensionAPI || isCommunityRoute() ? 'personal' : 'demo'); const [journal, setJournal] = useState(null); const [anchor, setAnchor] = useState(new Date()); const [period, setPeriod] = useState('month'); const [modal, setModal] = useState(null); const [toast, setToast] = useState(''); const [error, setError] = useState(''); const [query, setQuery] = useState(''); const [health, setHealth] = useState(null);
   const toastTimer = useRef();
   const [compareAction, setCompareAction] = useState(null);
-  const [reviewPost, setReviewPost] = useState(null);
   const [planIdea, setPlanIdea] = useState('');
   const [instagramHandle, setInstagramHandle] = useState('');
   const [completeStep, setCompleteStep] = useState(null);
@@ -203,7 +186,6 @@ export default function App() {
     try { await applyEdit({ type: 'toggleProfileReaction', username, reaction }); }
     catch (e) { setError(e.message); }
   };
-  const reviewed = new Set(journal?.actions.map(action => action.sourcePostId).filter(Boolean));
   const visibleActions = actions.filter(action => `${action.title} ${action.note}`.toLowerCase().includes(query.toLowerCase()));
   const recapEnded = range.end <= dateKey();
 
@@ -247,11 +229,15 @@ export default function App() {
               <button role="tab" aria-selected={journalView === 'instagram'} onClick={() => { setJournalView('instagram'); setQuery(''); }}>Instagram observations ({observedPosts.length})</button>
               {mode === 'personal' && <button role="tab" aria-selected={journalView === 'plans'} onClick={() => setJournalView('plans')}>Changes to try</button>}
             </div>
-            {journalView === 'instagram' && <div className="observation-controls"><p>Posts are grouped by their published date. Model findings need your review.</p><select aria-label="Observation dates" value={observedPeriod} onChange={e => setObservedPeriod(e.target.value)}><option value="all">All published dates</option><option value="period">Selected week, month, or year</option><option value="unknown">Published date unknown</option></select></div>}
             {journalView === 'plans'
               ? mode === 'personal' && <NextSteps steps={journal.nextSteps || []} onPlan={makePlan} onComplete={setCompleteStep} onRemove={removePlan} />
-              : <><div className="journal-filters"><input type="search" aria-label={journalView === 'actions' ? 'Search actions' : 'Search Instagram observations'} placeholder="Search your journal…" value={query} onChange={e => setQuery(e.target.value)} /></div>
-                {journalView === 'actions' ? <ActivityList actions={visibleActions} onDelete={deleteAction} onCompare={mode === 'personal' ? setCompareAction : undefined} /> : <ObservationList posts={visibleObservations} reviewed={reviewed} onReview={setReviewPost} onPlan={mode === 'personal' ? makePlan : null} />}</>}
+              : <><div className="journal-filters">
+                  <input type="search" aria-label={journalView === 'actions' ? 'Search actions' : 'Search Instagram observations'} placeholder={journalView === 'actions' ? 'Search actions…' : 'Search profiles or posts…'} value={query} onChange={e => setQuery(e.target.value)} />
+                  {journalView === 'instagram' && <select aria-label="Observation dates" value={observedPeriod} onChange={e => setObservedPeriod(e.target.value)}>
+                    <option value="all">All published dates</option><option value="period">Selected week, month, or year</option><option value="unknown">Published date unknown</option>
+                  </select>}
+                </div>
+                {journalView === 'actions' ? <ActivityList actions={visibleActions} onDelete={deleteAction} onCompare={mode === 'personal' ? setCompareAction : undefined} /> : <ProfileObservations posts={visibleObservations} profiles={journal.observations || []} />}</>}
           </section>}
           {page === 'timeline' && journalView === 'actions' && <ClimateComparison actions={actions} demo={mode === 'demo'} />}
           {page === 'wrapped' && <ClimateWrapped actions={actions} anchor={anchor} period={period} dateLabel={dateLabel} demo={mode === 'demo'} recapEnded={recapEnded} onLogAction={() => setModal('action')} onDownload={downloadRecap} />}
@@ -294,7 +280,6 @@ export default function App() {
         notify('Comparison updated.');
       }} />
     </Modal>}
-    {reviewPost && <Modal title="Review and log an action" onClose={() => setReviewPost(null)}><ActionForm post={reviewPost} onSave={addAction} onClose={() => setReviewPost(null)} /></Modal>}
     {modal === 'plan' && <Modal title="Plan a change" onClose={() => setModal(null)}><PlanForm idea={planIdea} onSave={async step => {
       await applyEdit({ type: 'addStep', step });
       setModal(null);
