@@ -97,11 +97,13 @@ export function Overview({ actions, journal, handle, anchor, period, demo, onOpe
 }
 
 export function ClimateWrapped({ actions, anchor, period, dateLabel, demo, recapEnded, onLogAction, onDownload }) {
+  const [selection, setSelection] = useState(null);
+  const detailsId = useId();
   const hasRecap = recapEnded && actions.length > 0;
   const { days, offset, summary, changesTried, highlight } = recapData(hasRecap ? actions : [], anchor, period);
-  const calendarLabel = hasRecap
-    ? days.map(day => `${shortDate(day.date)}, ${actionCount(day.total)}`).join(', ')
-    : `Calendar for ${dateLabel}`;
+  const calendarKey = `${period}-${days[0].date}-${demo}`;
+  const selectedDay = days.find(day => day.total && selection?.calendar === calendarKey && day.date === selection.date)
+    || days.find(day => day.date === highlight?.date);
   return <>
     <section className="recap-ticket" aria-label={`Recap for ${dateLabel}`}>
       <div className="recap-ticket-body">
@@ -118,17 +120,30 @@ export function ClimateWrapped({ actions, anchor, period, dateLabel, demo, recap
             <p>{recapEnded ? 'Log an action for this period to see a recap.' : 'Your recap is ready after this period ends.'}</p>
           </div>}
         </div>
-        <div className={`recap-calendar recap-calendar-${period}`} role="img" aria-label={calendarLabel}>
+        <div className={`recap-calendar recap-calendar-${period}`} role={hasRecap ? 'group' : 'img'} aria-label={`Calendar for ${dateLabel}`}>
           {period !== 'day' && ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => <span className="recap-weekday" key={day} aria-hidden="true">{day}</span>)}
-          {days.map((day, index) => <span key={day.date} className="recap-day" data-activity={Math.min(day.total, 2)}
-              style={index === 0 ? { gridColumnStart: offset + 1 } : undefined} aria-hidden="true">
-            {Number(day.date.slice(-2))}{day.total > 0 && <small>{day.total > 99 ? '99+' : day.total}</small>}
-          </span>)}
+          {days.map((day, index) => {
+            const style = index === 0 ? { gridColumnStart: offset + 1 } : undefined;
+            const dayNumber = Number(day.date.slice(-2));
+            return day.total > 0
+              ? <button key={day.date} type="button" className="recap-day" data-activity={Math.min(day.total, 2)}
+                  style={style} aria-label={`${shortDate(day.date)}, ${actionCount(day.total)}`}
+                  aria-pressed={day.date === selectedDay?.date} aria-controls={detailsId}
+                  onClick={() => setSelection({ calendar: calendarKey, date: day.date })}>
+                  {dayNumber}<small>{day.total > 99 ? '99+' : day.total}</small>
+                </button>
+              : <span key={day.date} className="recap-day" style={style} aria-hidden="true">{dayNumber}</span>;
+          })}
         </div>
       </div>
       <div className="recap-ticket-stub">
         {hasRecap ? <>
-          <div><span>From your journal</span><p>{highlight.title}</p></div>
+          <div id={detailsId} aria-live="polite" aria-atomic="true">
+            {selectedDay && <div key={selectedDay.date} className="recap-day-details">
+              <span>{shortDate(selectedDay.date)} · {actionCount(selectedDay.total)}</span>
+              <ul>{selectedDay.entries.map(action => <li key={action.id}>{action.title}</li>)}</ul>
+            </div>}
+          </div>
           <button className="button secondary" onClick={onDownload}><Download size={16} />Save my recap</button>
         </> : <button className="button secondary" onClick={onLogAction}>Log an action</button>}
       </div>

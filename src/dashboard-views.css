@@ -281,6 +281,20 @@
   color: var(--recap-dark);
 }
 
+button.recap-day:hover {
+  filter: brightness(1.08);
+}
+
+.recap-day[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--recap-dark), 0 0 0 2px var(--recap-lavender);
+  font-weight: 650;
+}
+
+.recap-day:focus-visible {
+  outline: 2px dashed var(--recap-lavender);
+  outline-offset: 4px;
+}
+
 .recap-day small {
   align-self: end;
   margin-left: auto;
@@ -325,9 +339,25 @@
   font-size: .9rem;
 }
 
-.recap-ticket-stub p {
+.recap-day-details ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   overflow-wrap: anywhere;
   font-size: 1rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .recap-day-details {
+    animation: recap-detail-in 140ms ease-out;
+  }
+}
+
+@keyframes recap-detail-in {
+  from { opacity: .65; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .recap-ticket-stub .button {

@@ -25,3 +25,38 @@ test('overview bar details open on hover and focus and dismiss with Escape', asy
   await expect(tooltip).toHaveCount(0);
   await expect(bar).toBeFocused();
 });
+
+test('Climate Wrapped calendar reveals the selected day’s actions', async ({ page }) => {
+  const now = new Date();
+  const first = new Date(now.getFullYear(), now.getMonth() - 1, 5);
+  const latest = new Date(now.getFullYear(), now.getMonth() - 1, 13);
+  await page.addInitScript(({ first, latest }) => {
+    localStorage.setItem('evergreen:personal:v1', JSON.stringify({
+      version: 1,
+      actions: [
+        { id: 'first-action', date: first, kind: 'repair', title: 'Mended a backpack', note: '' },
+        { id: 'second-action', date: first, kind: 'bike', title: 'Rode my bike', note: '' },
+        { id: 'last-action', date: latest, kind: 'reuse', title: 'Refilled my bottle', note: '' },
+      ],
+    }));
+  }, { first: dateKey(first), latest: dateKey(latest) });
+  await page.goto('http://127.0.0.1:5173');
+  await page.getByRole('button', { name: 'Start my journal' }).click();
+  await page.getByRole('button', { name: 'Climate Wrapped', exact: true }).click();
+
+  const month = first.toLocaleDateString('en-US', { month: 'short' });
+  const firstDay = page.getByRole('button', { name: `${month} 5, 2 actions`, exact: true });
+  const latestDay = page.getByRole('button', { name: `${month} 13, 1 action`, exact: true });
+  const details = page.locator('.recap-ticket-stub [aria-live]');
+  await expect(latestDay).toHaveAttribute('aria-pressed', 'true');
+  await expect(details.getByRole('listitem')).toHaveText(['Refilled my bottle']);
+
+  await firstDay.press('Enter');
+  await expect(firstDay).toHaveAttribute('aria-pressed', 'true');
+  await expect(latestDay).toHaveAttribute('aria-pressed', 'false');
+  await expect(details.getByRole('listitem')).toHaveText(['Mended a backpack', 'Rode my bike']);
+
+  await latestDay.click();
+  await expect(details.getByRole('listitem')).toHaveText(['Refilled my bottle']);
+  await expect(page.getByRole('button', { name: 'Save my recap' })).toBeEnabled();
+});
