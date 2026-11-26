@@ -1,6 +1,7 @@
 import { blankJournal, dateKey } from './domain.js';
 import { comparisonDetails } from './climate-facts.js';
 import { isCompressedPhoto, photoLimit } from './action-photos.js';
+import { GALLERY_LIMIT } from './gallery-analysis.js';
 import { normalizeInstagramHandle, PROFILE_REACTIONS } from './profile-comparison.js';
 
 export function editJournal(journal, edit) {
@@ -62,6 +63,21 @@ export function editJournal(journal, edit) {
     }
     return { ...journal, actions: [...journal.actions, action] };
   }
+  if (edit.type === 'addGalleryActions') {
+    const { actions } = edit;
+    if (!Array.isArray(actions) || !actions.length || actions.length > GALLERY_LIMIT || actions.some(action =>
+      action?.source !== 'gallery' || typeof action.id !== 'string' || (action.photos && (!Array.isArray(action.photos)
+        || action.photos.length > photoLimit || !action.photos.every(isCompressedPhoto))))) {
+      throw new Error('Choose valid photo actions for your journal.');
+    }
+    const ids = new Set(journal.actions.map(action => action.id));
+    const additions = actions.filter(action => {
+      if (ids.has(action.id)) return false;
+      ids.add(action.id);
+      return true;
+    });
+    return additions.length ? { ...journal, actions: [...journal.actions, ...additions] } : journal;
+  }
   if (edit.type === 'importActions') {
     if (edit.data?.mode !== 'personal' || !Array.isArray(edit.data.actions) || edit.data.actions.length > 20000) {
       throw new Error('Choose a personal Touch Grass journal export.');
@@ -79,7 +95,7 @@ export function editJournal(journal, edit) {
       if (sourcePostId) posts.add(sourcePostId);
       return [{ id: action.id, ...(typeof action.kind === 'string' ? { kind: action.kind.slice(0, 40) } : {}), title: action.title.trim().slice(0, 600), date: action.date,
         note: typeof action.note === 'string' ? action.note.slice(0, 600) : '',
-        source: ['instagram', 'next-step'].includes(action.source) ? action.source : 'manual',
+        source: ['instagram', 'next-step', 'gallery'].includes(action.source) ? action.source : 'manual',
         ...(sourcePostId ? { sourcePostId } : {}),
         ...comparisonDetails(action, action.comparisonTopic, action.tripMiles),
         ...(Array.isArray(action.photos) ? { photos: action.photos.slice(0, photoLimit).filter(isCompressedPhoto) } : {}) }];

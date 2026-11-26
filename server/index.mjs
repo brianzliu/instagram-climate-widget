@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { communityProxy } from './community-proxy.mjs';
+import { galleryVision } from './gallery-vision.mjs';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { ANALYSIS_POLICY_VERSION, SYSTEM_PROMPT, schemaForPostCount, parseModelAnalysis } from '../src/analysis-contract.js';
@@ -42,6 +43,7 @@ export function createServer({ apiKey = process.env.OPENROUTER_API_KEY, model = 
   shareToken = process.env.TOUCH_GRASS_SHARE_TOKEN,
 } = {}) {
   const community = communityProxy({ url: communityUrl, profile: shareProfile, token: shareToken, fetchImpl });
+  const analyzeGallery = galleryVision();
   let active = false; const jobs = new Map();
   async function runModel(posts) {
     const maxTokens = Math.min(12000, Math.max(1000, Number(process.env.OPENROUTER_MAX_TOKENS) || 5000));
@@ -71,6 +73,7 @@ export function createServer({ apiKey = process.env.OPENROUTER_API_KEY, model = 
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Evergreen-Client, Authorization, X-Touch-Grass-Profile');
     res.setHeader('Access-Control-Allow-Private-Network', 'true');
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+    if (req.method === 'POST' && req.url === '/gallery/hints') return analyzeGallery(req, send);
     if (req.method === 'GET' && req.url === '/health') return send(200, { configured: !!apiKey, model, imageEdge: 448, postLimit: MAX_PROFILE_POSTS, photoLimit: MAX_ANALYSIS_PHOTOS, photosPerPost: MAX_PHOTOS_PER_POST, analysisFormatVersion: 3, analysisPolicyVersion: ANALYSIS_POLICY_VERSION, community: community.configured, publisher: community.publisher });
     if (req.url.startsWith('/community') && await community.forward(req, res, send)) return;
     for (const [id, job] of jobs) if (Date.now() - job.createdAt > 600000) jobs.delete(id);

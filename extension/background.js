@@ -118,7 +118,7 @@ async function handle(message, sender) {
     return request(`/jobs/${message.id}`);
   }
   if (message.type === 'EDIT_JOURNAL' && isExtension(sender) && ['personal', 'demo'].includes(message.mode)) {
-    if (message.mode === 'demo' && message.edit?.type === 'importActions') throw new Error('Import actions into your personal journal.');
+    if (message.mode === 'demo' && ['importActions', 'addGalleryActions'].includes(message.edit?.type)) throw new Error('Import actions into your personal journal.');
     return updateJournal(message.mode, journal => editJournal(journal, message.edit));
   }
   if (message.type === 'VERIFY_VISIBLE_CAPTION' && isInstagram(sender)) {

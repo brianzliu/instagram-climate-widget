@@ -1,0 +1,13 @@
+.gallery-import-picker span, .gallery-import-check { display: flex; align-items: center; gap: 8px; }
+.gallery-import-list { display: grid; gap: 10px; margin: 14px 0; }
+.gallery-import-item { min-width: 0; margin: 0; padding: 12px; border: 1px solid #d5dfc9; border-radius: 14px; background: #fafbf5; }
+.gallery-import-preview { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.gallery-import-preview img { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; }
+.gallery-import-preview strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gallery-import-preview small { display: block; overflow-wrap: anywhere; }
+.gallery-import label.gallery-import-check { display: flex; margin: 0; }
+.gallery-import-check input[type="checkbox"] { width: auto; margin: 0; accent-color: #56763e; }
+.gallery-import label.gallery-import-attach { margin: 14px 0; }
+.gallery-import-fields label { margin-top: 10px; }
+.gallery-import-fields input, .gallery-import-fields select { min-width: 0; }
+.gallery-import-sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

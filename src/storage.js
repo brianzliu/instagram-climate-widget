@@ -15,6 +15,7 @@ export async function loadJournal(mode) {
   return (await getValue(JOURNAL_KEYS[mode], null)) ?? (mode === 'demo' ? demoJournal() : blankJournal());
 }
 export async function changeJournal(mode, edit) {
+  if (mode !== 'personal' && edit.type === 'addGalleryActions') throw new Error('Import photos into your personal journal.');
   if (extensionAPI) {
     const response = await extensionAPI.runtime.sendMessage({ type: 'EDIT_JOURNAL', mode, edit });
     if (response?.error) throw new Error(response.error);
