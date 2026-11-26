@@ -1,6 +1,6 @@
 # Touch Grass
 
-Touch Grass spots climate-friendly actions in Instagram posts, gives them a little encouragement, and lets you keep the actions you confirm in a private journal. The extension handles scanning. You can also log your own actions with photos directly in the web app. A separate web app includes the journal, Climate Wrapped, and a community gallery for photos people choose to share.
+Touch Grass spots climate-friendly actions in Instagram posts, gives them a little encouragement, and lets you keep the actions you confirm in a private journal. The extension handles scanning. The dashboard includes a private journal, Climate Wrapped, and side-by-side comparisons of Instagram profiles you have scanned.
 
 ## Install the extension
 
@@ -40,22 +40,28 @@ Sources and study years appear below each chart. Distances and comparison choice
 
 In your personal journal, choose **Log an action**, describe what you did, and attach up to two photos if you like. Switch out of the fictional demo before adding photos. Attachments are resized in your browser and saved with the action on this device. Exporting the journal includes its attachments. Browser storage limits can restrict the number of photos you can keep.
 
-To post publicly, open **Community → Share an action**, sign in, and publish your description and optional photos. Everyone can read the board. Signed-in members can like or unlike an action and post comments. Members can remove their own comments or posts, and post authors can remove comments from their own threads.
+In **Journal**, choose **Scan photo gallery** and select photos from your device. On macOS with Swift installed and `npm run api` running, Apple Vision looks for recognizable subjects and text on your computer. Otherwise, the scan uses filenames and available capture dates. Review the suggestions, choose which actions you took, and adjust dates before saving. You can keep the selected photos as attachments. Gallery scans do not need an OpenRouter key.
 
 For a private nudge, open **Journal → Changes to try**, choose one thing you could do differently, and save a plan. Instagram findings that suggest an alternative also link to this feature. **I tried it** lets you record the action you actually took. Completed changes count toward your journal and appear in Climate Wrapped.
 
-## Host the community site
+## Compare scanned Instagram profiles
+
+Open **My Instagram profile** at the bottom of the sidebar and enter your handle. This is a local preference and requires no sign-in or account verification. Scan your own profile and other profiles with the extension, then choose a person in **Community** to compare finding counts and observed streaks. The reactions you add are private to your journal. Use the extension dashboard to compare its scans.
+
+Overview shows the longest run of consecutive days with a journal action in the selected period. Scanned profiles show consecutive publication dates with positive findings. Dates that could not be read are left out of streaks.
+
+## Host the optional photo-sharing service
 
 The community server serves the web app and its public board API. Run a single Node process with a persistent cloud disk mounted at `TOUCH_GRASS_DATA_DIR`, behind an HTTPS reverse proxy. The data is stored on that disk across restarts. The community process needs no OpenRouter credentials.
 
 1. Run `npm ci` and `npm run build` on the host, or deploy the repository with the built `dist/app` directory.
 2. Configure the community process with `TOUCH_GRASS_DATA_DIR` and `TOUCH_GRASS_PUBLISHERS`. The latter is a JSON object mapping each approved lowercase community handle to a unique, random access key of at least 32 characters. Give each member their own key. Verify ownership before provisioning a handle connected to an Instagram profile. Configure `PORT` and `TOUCH_GRASS_BIND` to match the deployment.
-3. Start it with `npm run community`. Share the resulting HTTPS URL with `/#community` to open the gallery directly.
-4. On each installation with the local analysis backend, set `TOUCH_GRASS_COMMUNITY_URL` to the site's HTTPS origin. To let that person publish, also set the provisioned `TOUCH_GRASS_SHARE_PROFILE` and `TOUCH_GRASS_SHARE_TOKEN`. Restart `npm run api`. Readers need no credential. People can sign in on the hosted Community page with the handle and key issued by the host. The web app keeps the key in memory for the current session.
+3. Start it with `npm run community`. Use the service’s HTTPS origin when configuring an extension installation.
+4. On each installation with the local analysis backend, set `TOUCH_GRASS_COMMUNITY_URL` to the site's HTTPS origin. To let that person publish, also set the provisioned `TOUCH_GRASS_SHARE_PROFILE` and `TOUCH_GRASS_SHARE_TOKEN`. Restart `npm run api`. Readers need no credential.
 
 A provisioned publisher can scan their own profile and choose **Review & share photos**. Select each post to share, check the displayed photos, and edit the action description before publishing. Shared photos, action descriptions, dates where available, and original post links are public. Captions, private notes, and unselected photos are excluded. The board retains up to 20 recently shared posts per profile and 100 comments per post. **Settings & data → Test connection → Remove shared posts** removes the shared profile and photos from the server. Copies previously saved by visitors may still exist.
 
-Installed extensions show a summary of shared actions on the profile's Touch Grass button on hover or keyboard focus. The summary reflects the last publication. Scanning checks the source revision before using an owner-reviewed result in place of a new model request. Viewers can browse the public gallery directly without installing the extension, logging in to Instagram, or running a model scan.
+Installed extensions show a summary of shared actions on the profile's Touch Grass button on hover or keyboard focus. The summary reflects the last publication. Scanning checks the source revision before using an owner-reviewed result in place of a new model request.
 
 ## Privacy and limits
 
