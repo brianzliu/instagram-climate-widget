@@ -11,7 +11,9 @@ const profileHTML = `<html><head><title>Fictional Instagram profile</title></hea
 
 test('profile widget scans and saves posts, showing only dated actions', async ({ page }) => {
   const errors = []; page.on('pageerror', error => errors.push(error.message));
-  await page.route('https://www.instagram.com/**', route => route.fulfill({ contentType:'text/html',body:profileHTML }));
+  const avatarUrl = 'https://media.cdninstagram.com/sample-avatar.jpg';
+  await page.route(avatarUrl, route => route.fulfill({ contentType: 'image/png', body: Buffer.from(IMAGE.split(',')[1], 'base64') }));
+  await page.route('https://www.instagram.com/**', route => route.fulfill({ contentType:'text/html',body:profileHTML.replace(IMAGE, avatarUrl) }));
   await page.goto('https://www.instagram.com/sample/');
   const answer = analysis();
   answer.posts[1] = { index: 2, observation: 'Try taking bulky waste to a collection site.', evidence: 'The post describes dumping waste outside.', confidence: 'high', signal: 'higherImpact' };
@@ -47,6 +49,7 @@ test('profile widget scans and saves posts, showing only dated actions', async (
   expect(await page.evaluate(()=>saved.length)).toBe(1);
   expect(await page.evaluate(()=>saved[0].posts.every(p=>p.publishedAt==='2024-02-29T18:00:00Z'))).toBe(true);
   expect(await page.evaluate(()=>saved[0].posts.every(p=>!p.images))).toBe(true);
+  expect(await page.evaluate(() => saved[0].avatar)).toMatch(/^data:image\/jpeg;base64,/);
   await expect(page.locator('touch-grass-scanned')).toHaveCount(10);
   const secondTile = page.locator('a[href="/p/post1/"]');
   await secondTile.evaluate(tile => tile.querySelector('touch-grass-scanned').remove());

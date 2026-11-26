@@ -1,5 +1,8 @@
 import { instagramHighlightId } from './instagram-highlight.js';
 import { dateKey } from './domain.js';
+import { isCompressedPhoto } from './action-photos.js';
+
+export const isProfileAvatar = value => typeof value === 'string' && value.length <= 48000 && isCompressedPhoto(value);
 
 function validDay(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && dateKey(new Date(`${value}T12:00:00`)) === value;
@@ -42,6 +45,10 @@ export function journalObservations(journal) {
 }
 
 export function mergeProfileIntoJournal(journal, profile) {
+  const { avatar, ...scan } = profile;
+  const savedProfiles = journal.observations || [];
+  const sameHandle = saved => saved.username?.toLowerCase() === profile.username.toLowerCase();
+  const savedAvatar = isProfileAvatar(avatar) ? avatar : savedProfiles.find(saved => sameHandle(saved) && isProfileAvatar(saved.avatar))?.avatar;
   const existing = journalObservations(journal);
   const entries = new Map(existing.map(({ date, ...entry }) => [entry.id, entry]));
   for (const post of entriesForProfile(profile)) {
@@ -54,5 +61,6 @@ export function mergeProfileIntoJournal(journal, profile) {
     });
   }
   return { ...journal, observedPosts: [...entries.values()],
-    observations: [{ ...profile, savedToJournal: true }, ...(journal.observations || []).filter(p => p.username !== profile.username)] };
+    observations: [{ ...scan, ...(savedAvatar ? { avatar: savedAvatar } : {}), savedToJournal: true },
+      ...savedProfiles.filter(saved => !sameHandle(saved))] };
 }

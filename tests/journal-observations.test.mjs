@@ -53,3 +53,14 @@ test('the journal keeps Highlights and grid posts separate when they have the sa
   assert.equal(observations.find(post => post.sourceType === 'highlight').highlightTitle, 'Outdoors');
   assert.equal(journal.actions.length, 0);
 });
+
+test('profile avatars persist locally across scans and reject remote image URLs', () => {
+  const avatar = 'data:image/jpeg;base64,abcd';
+  const initial = mergeProfileIntoJournal(blankJournal(), { ...profile(['first']), avatar });
+  const latest = mergeProfileIntoJournal(initial, { ...profile(['second']), username: 'Example', avatar: 'https://cdninstagram.com/avatar.jpg' });
+  assert.equal(latest.observations.length, 1);
+  assert.equal(latest.observations[0].avatar, avatar);
+  assert.ok(latest.observedPosts.every(post => !('avatar' in post)));
+  const other = mergeProfileIntoJournal(latest, { ...profile(['third']), username: 'different', avatar: 'data:image/jpeg;base64,' + 'a'.repeat(48001) });
+  assert.equal(other.observations[0].avatar, undefined);
+});

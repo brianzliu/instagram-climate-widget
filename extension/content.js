@@ -6,6 +6,7 @@ import { gridRevision, matchesGridRevision, postRevision } from '../src/post-rev
 import styles from './widget.css';
 import grassLogo from '../assets/icons/widget-mascot.png';
 import { MAX_ANALYSIS_PHOTOS, MAX_PHOTOS_PER_POST, MAX_PROFILE_POSTS } from '../src/analysis-limits.js';
+import { isProfileAvatar } from '../src/journal-observations.js';
 
 const api = globalThis.browser || chrome;
 let host, shadow, profile, currentUsername, busy = false, canceled = false, result = null, collapsed = false;
@@ -150,6 +151,18 @@ function showError(error, highlight = false) {
   shadow.getElementById('back-to-scan')?.addEventListener('click', backToScanOptions);
 }
 
+async function captureProfileAvatar(photo) {
+  try {
+    const url = new URL(photo.currentSrc || photo.src);
+    if (url.protocol !== 'https:' || !/(^|\.)(cdninstagram\.com|fbcdn\.net)$/.test(url.hostname)) return null;
+    const { dataUrl } = await message({ type: 'FETCH_IMAGE', url: url.href });
+    const avatar = await compressImage(dataUrl, { edge: 128, quality: 0.72 });
+    return isProfileAvatar(avatar) ? avatar : null;
+  } catch {
+    return null;
+  }
+}
+
 async function analyze(highlight = false) {
   if (busy) return;
   keepWidgetOpen();
@@ -204,6 +217,7 @@ async function analyze(highlight = false) {
     if (!posts.length) throw new Error(highlight
       ? 'No accessible Highlight links found on this profile.'
       : 'No accessible posts found on this profile.');
+    const profileAvatar = captureProfileAvatar(profile.photo);
     const local = new Map(historical);
     for (const [i, post] of (previous?.posts || []).entries()) {
       local.set(post.url, { post, finding: previous.analysis.posts.find(finding => finding.index === i + 1) });
@@ -316,6 +330,9 @@ async function analyze(highlight = false) {
       model: response?.model || previous?.model || null, coverage,
       posts: collected.map(({ images, ...post }) => ({ ...post, photoCount: images.length })),
     };
+    const avatar = await profileAvatar;
+    stillHere();
+    if (avatar) next.avatar = avatar;
     try {
       await message({ type: 'SAVE_PROFILE', profile: next });
       next.savedToJournal = true;
