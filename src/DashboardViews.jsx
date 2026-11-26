@@ -97,26 +97,28 @@ export function Overview({ actions, journal, handle, anchor, period, demo, onOpe
 }
 
 export function ClimateWrapped({ actions, anchor, period, dateLabel, demo, recapEnded, onLogAction, onDownload }) {
-  if (!recapEnded || !actions.length) return <section className="empty section">
-    <Sparkles size={32} aria-hidden="true" />
-    <h2>{recapEnded ? 'No actions in this period' : 'This recap is still growing'}</h2>
-    <p>{recapEnded ? 'Log an action for this period to see a recap.' : 'Come back after this period ends to see a recap of the actions you logged.'}</p>
-    <button className="button secondary" onClick={onLogAction}>Log an action</button>
-  </section>;
-
-  const { days, offset, summary, changesTried, highlight } = recapData(actions, anchor, period);
+  const hasRecap = recapEnded && actions.length > 0;
+  const { days, offset, summary, changesTried, highlight } = recapData(hasRecap ? actions : [], anchor, period);
+  const calendarLabel = hasRecap
+    ? days.map(day => `${shortDate(day.date)}, ${actionCount(day.total)}`).join(', ')
+    : `Calendar for ${dateLabel}`;
   return <>
     <section className="recap-ticket" aria-label={`Recap for ${dateLabel}`}>
       <div className="recap-ticket-body">
         <div className="recap-ticket-summary">
           <p>{dateLabel}{demo && <span className="recap-fictional">Fictional demo</span>}</p>
-          <div className="recap-ticket-count"><strong>{summary.total}</strong><span>{summary.total === 1 ? 'Action' : 'Actions'} logged</span></div>
-          <dl className="recap-ticket-facts">
-            <div><dt>Days with an action</dt><dd>{summary.days}</dd></div>
-            {changesTried > 0 && <div><dt>Changes tried</dt><dd>{changesTried}</dd></div>}
-          </dl>
+          {hasRecap ? <>
+            <div className="recap-ticket-count"><strong>{summary.total}</strong><span>{summary.total === 1 ? 'Action' : 'Actions'} logged</span></div>
+            <dl className="recap-ticket-facts">
+              <div><dt>Days with an action</dt><dd>{summary.days}</dd></div>
+              {changesTried > 0 && <div><dt>Changes tried</dt><dd>{changesTried}</dd></div>}
+            </dl>
+          </> : <div className="recap-ticket-message">
+            <h2>{recapEnded ? 'No actions in this period' : 'This recap is still growing'}</h2>
+            <p>{recapEnded ? 'Log an action for this period to see a recap.' : 'Your recap is ready after this period ends.'}</p>
+          </div>}
         </div>
-        <div className={`recap-calendar recap-calendar-${period}`} role="img" aria-label={days.map(day => `${shortDate(day.date)}, ${actionCount(day.total)}`).join(', ')}>
+        <div className={`recap-calendar recap-calendar-${period}`} role="img" aria-label={calendarLabel}>
           {period !== 'day' && ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => <span className="recap-weekday" key={day} aria-hidden="true">{day}</span>)}
           {days.map((day, index) => <span key={day.date} className="recap-day" data-activity={Math.min(day.total, 2)}
               style={index === 0 ? { gridColumnStart: offset + 1 } : undefined} aria-hidden="true">
@@ -125,10 +127,12 @@ export function ClimateWrapped({ actions, anchor, period, dateLabel, demo, recap
         </div>
       </div>
       <div className="recap-ticket-stub">
-        <div><span>From your journal</span><p>{highlight.title}</p></div>
-        <button className="button secondary" onClick={onDownload}><Download size={16} />Save my recap</button>
+        {hasRecap ? <>
+          <div><span>From your journal</span><p>{highlight.title}</p></div>
+          <button className="button secondary" onClick={onDownload}><Download size={16} />Save my recap</button>
+        </> : <button className="button secondary" onClick={onLogAction}>Log an action</button>}
       </div>
     </section>
-    <ClimateComparison actions={actions} demo={demo} />
+    {hasRecap && <ClimateComparison actions={actions} demo={demo} />}
   </>;
 }
