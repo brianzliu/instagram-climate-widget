@@ -30,17 +30,18 @@
 .profile-comparison-table tbody th { font-weight: 500; color: var(--muted); }
 .profile-comparison-table tbody td { font-variant-numeric: tabular-nums; }
 
-.profile-column { min-height: 62px; padding: 10px 12px; border-radius: 12px 12px 12px 4px; }
+.profile-column { min-height: 108px; padding: 12px; border-radius: 12px 12px 12px 4px; }
 .profile-column-mine { background: var(--lime); }
 .profile-column-peer { background: var(--lilac); }
-.profile-column-name, .profile-column-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; }
+.profile-column-name, .profile-column-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.profile-column-name { min-height: 64px; }
+.profile-column-identity { min-width: 0; }
 .profile-column-name strong, .profile-column-name small, .profile-scan-needed { display: block; }
 .profile-column-name small, .profile-scan-needed { color: var(--muted); font-size: .8rem; font-weight: 450; }
 .profile-column-tools:empty { display: none; }
 .profile-column-tools { margin-top: 3px; }
 .profile-column-tools .icon-button { width: 32px; height: 29px; }
 .profile-column-tools .icon-button:hover { background: #fffefa; }
-.profile-letter { display: grid; place-items: center; width: 29px; height: 29px; background: #fffefa; border-radius: 50%; }
 
 .profile-finding-count { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .profile-finding-track { height: 8px; flex: 1; border-radius: 9px; background: #e8efdb; overflow: hidden; }
@@ -65,5 +66,5 @@
   .profile-comparison-table { font-size: .875rem; }
   .profile-metric-column { width: 34%; }
   .profile-column { padding: 7px; }
-  .profile-column-name .profile-letter { display: none; }
+  .profile-column-name { display: grid; justify-items: start; }
 }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowUpRight, Heart, Instagram, Lightbulb, Pencil, Sprout, Trash2 } from 'lucide-react';
+import ProfileAvatar from './ProfileAvatar.jsx';
 import { getProfileComparisons, normalizeInstagramHandle, PROFILE_SIGNALS } from './profile-comparison.js';
 import './profile-comparison.css';
 
@@ -16,8 +17,8 @@ function InstagramLink({ className }) {
 function ProfileHeading({ username, profile, mine, onSetHandle, onDeleteProfile }) {
   return <div className={`profile-column ${mine ? 'profile-column-mine' : 'profile-column-peer'}`}>
     <div className="profile-column-name">
-      {username && <span className="profile-letter" aria-hidden="true">{username[0].toUpperCase()}</span>}
-      <div>
+      {username && <ProfileAvatar username={username} avatar={profile?.avatar} />}
+      <div className="profile-column-identity">
         {mine && <small>My Instagram profile</small>}
         {username ? <strong>@{username}</strong> : mine ? null : <span>No other profiles scanned</span>}
       </div>

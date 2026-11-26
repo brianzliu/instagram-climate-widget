@@ -21,7 +21,11 @@ test('handles, scanned profiles and reactions work together in Community', async
     ].map(([id, username, publishedDate, signal]) => ({
       id: `instagram:${id}`, username, publishedDate, finding: { signal },
     }));
-    localStorage.setItem(key, JSON.stringify({ version: 1, actions: [], observations: [], observedPosts, responses: [] }));
+    const photo = document.createElement('canvas');
+    photo.width = photo.height = 64;
+    const avatar = photo.toDataURL('image/jpeg');
+    const observations = [{ username: 'Outside_IG', avatar, posts: [] }];
+    localStorage.setItem(key, JSON.stringify({ version: 1, actions: [], observations, observedPosts, responses: [] }));
   });
   await page.goto('http://127.0.0.1:5173/#community');
   await page.getByRole('button', { name: 'Add your handle' }).click();
@@ -30,6 +34,9 @@ test('handles, scanned profiles and reactions work together in Community', async
   await dialog.getByRole('button', { name: 'Save handle' }).click();
   const table = page.getByRole('table');
   await expect(table.getByRole('columnheader', { name: /@my\.profile/ })).toBeVisible();
+  const peerPhoto = table.getByRole('columnheader', { name: /@outside_ig/ }).locator('img');
+  await expect(peerPhoto).toBeVisible();
+  await expect(peerPhoto).toHaveJSProperty('naturalWidth', 64);
   await expect(table.getByRole('row', { name: /Longest observed streak/ }).getByRole('cell')).toHaveText(['2 days', '1 day']);
   await expect(table.getByRole('row', { name: /Positive findings/ }).getByRole('cell')).toHaveText(['2', '1']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

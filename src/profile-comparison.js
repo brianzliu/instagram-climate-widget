@@ -43,7 +43,10 @@ export function getProfileComparisons(journal, range) {
   };
 
   // Preserve profiles whose scans have no usable findings or known publication dates.
-  for (const profile of journal.observations || []) rowFor(profile.username);
+  for (const profile of journal.observations || []) {
+    const row = rowFor(profile.username);
+    if (row && !row.avatar && profile.avatar) row.avatar = profile.avatar;
+  }
   for (const post of journalObservations(journal)) {
     const row = rowFor(post.username);
     const signal = post.finding?.signal;
