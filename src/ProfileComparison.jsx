@@ -96,7 +96,7 @@ export default function ProfileComparison({ handle, journal, onSetHandle, onReac
     {peer && <div className="profile-reactions">
       <span>React to @{peer.username}’s scan</span>
       <div role="group" aria-label={`Local reactions to @${peer.username}’s scan`}>
-        {reactions.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={activeReactions.includes(id)} onClick={() => onReact(peer.username, id)}>
+        {reactions.map(({ id, label, icon: Icon }) => <button key={id} type="button" data-reaction={id} aria-pressed={activeReactions.includes(id)} onClick={() => onReact(peer.username, id)}>
           <Icon aria-hidden="true" size={16} />{label}
         </button>)}
       </div>
