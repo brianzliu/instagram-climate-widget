@@ -47,15 +47,18 @@ export function stats(actions) {
 }
 export function chartBuckets(actions, anchor, period) {
   const range = periodRange(anchor, period);
+  const bucket = (date, label, entries) => ({ date, label, entries, ...stats(entries) });
   if (period === 'year') return Array.from({ length: 12 }, (_, i) => {
     const d = new Date(anchor.getFullYear(), i, 1);
-    return { label: d.toLocaleDateString('en-US', { month: 'short' }), ...stats(inRange(actions, monthRange(d))) };
+    return bucket(dateKey(d), d.toLocaleDateString('en-US', { month: 'short' }), inRange(actions, monthRange(d)));
   });
   const start = new Date(`${range.start}T12:00:00`);
-  const count = period === 'week' ? 7 : new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate();
+  const count = period === 'day' ? 1 : period === 'week' ? 7 : new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate();
   return Array.from({ length: count }, (_, i) => {
     const d = new Date(start); d.setDate(start.getDate() + i);
-    return { label: period === 'week' ? d.toLocaleDateString('en-US', { weekday: 'short' }) : String(i + 1), ...stats(actions.filter(a => a.date === dateKey(d))) };
+    const date = dateKey(d);
+    return bucket(date, period === 'week' ? d.toLocaleDateString('en-US', { weekday: 'short' }) : String(i + 1),
+      actions.filter(a => a.date === date));
   });
 }
 export function createAction({ kind, title, date, note = '', source = 'manual', sourcePostId, comparisonTopic, tripMiles }) {
