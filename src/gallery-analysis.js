@@ -78,7 +78,7 @@ function actionFromText(text = '') {
 
 const visualActions = [
   ['bike', /\b(bicycle|mountain bike|road bike|cycling|biking)\b/],
-  ['bus', /\b(city bus|bus|streetcar|tram|subway train|passenger train|railroad train)\b/],
+  ['bus', /\b(city bus|bus|streetcar|tram|tramway|subway train|passenger train|railroad train)\b|^train(?: real)?$/],
   ['recycle', /\b(recycling bin|recycling symbol)\b/],
 ];
 
@@ -92,7 +92,7 @@ export function gallerySuggestion(filename, hints) {
     : [];
   const matches = visualActions.flatMap(([kind, pattern]) => {
     const label = labels.find(value => pattern.test(value));
-    return label ? [{ kind, evidence: `Photo may show ${label}` }] : [];
+    return label ? [{ kind, evidence: `Photo may show ${label === 'train real' ? 'a train' : label}` }] : [];
   });
   return matches.length === 1 ? matches[0] : { kind: '', evidence: 'No clear action found' };
 }

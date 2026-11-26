@@ -31,6 +31,8 @@ test('gallery dates prefer EXIF capture dates and fall back to valid filename da
 test('gallery suggestions use visual labels, text, or filenames and skip unclear signals', () => {
   assert.equal(gallerySuggestion('biked_to_work.jpg').kind, 'bike');
   assert.equal(gallerySuggestion('IMG_100.jpg', { labels: ['city_bus'] }).kind, 'bus');
+  assert.equal(gallerySuggestion('IMG_100.jpg', { labels: ['train_real'] }).kind, 'bus');
+  assert.equal(gallerySuggestion('IMG_100.jpg', { labels: ['train_toy'] }).kind, '');
   assert.equal(gallerySuggestion('IMG_101.jpg', { text: 'I brought my cup' }).kind, 'reuse');
   assert.equal(gallerySuggestion('didn’t-bike-to-work.jpg').kind, '');
   assert.equal(gallerySuggestion('IMG_102.jpg', { labels: ['city_bus', 'bicycle'] }).kind, '');
