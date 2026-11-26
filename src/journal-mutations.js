@@ -1,15 +1,35 @@
 import { blankJournal, dateKey } from './domain.js';
 import { comparisonDetails } from './climate-facts.js';
 import { isCompressedPhoto, photoLimit } from './action-photos.js';
+import { normalizeInstagramHandle, PROFILE_REACTIONS } from './profile-comparison.js';
 
 export function editJournal(journal, edit) {
   if (edit.type === 'clear') return blankJournal();
   if (edit.type === 'removeProfile') {
+    const username = normalizeInstagramHandle(edit.username);
+    if (!username) throw new Error('Choose an Instagram profile.');
+    const profileReactions = { ...journal.profileReactions };
+    delete profileReactions[username];
     return {
       ...journal,
-      observations: journal.observations.filter(profile => profile.username !== edit.username),
-      observedPosts: (journal.observedPosts || []).filter(post => post.username !== edit.username),
+      observations: journal.observations.filter(profile => normalizeInstagramHandle(profile.username) !== username),
+      observedPosts: (journal.observedPosts || []).filter(post => normalizeInstagramHandle(post.username) !== username),
+      profileReactions,
     };
+  }
+  if (edit.type === 'toggleProfileReaction') {
+    const username = normalizeInstagramHandle(edit.username);
+    if (!username || !PROFILE_REACTIONS.includes(edit.reaction)) throw new Error('Choose a valid reaction.');
+    const exists = (journal.observations || []).some(profile => normalizeInstagramHandle(profile.username) === username)
+      || (journal.observedPosts || []).some(post => normalizeInstagramHandle(post.username) === username);
+    if (!exists) throw new Error('This profile is no longer in your journal.');
+    const profileReactions = { ...journal.profileReactions };
+    const reactions = new Set(Object.hasOwn(profileReactions, username) ? profileReactions[username] : []);
+    if (reactions.has(edit.reaction)) reactions.delete(edit.reaction);
+    else reactions.add(edit.reaction);
+    if (reactions.size) profileReactions[username] = [...reactions];
+    else delete profileReactions[username];
+    return { ...journal, profileReactions };
   }
   const steps = journal.nextSteps || [];
   if (edit.type === 'addStep') {

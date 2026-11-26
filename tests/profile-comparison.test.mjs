@@ -1,0 +1,56 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { blankJournal } from '../src/domain.js';
+import { editJournal } from '../src/journal-mutations.js';
+import { getProfileComparisons, longestDayStreak } from '../src/profile-comparison.js';
+
+function scannedProfile(username, posts) {
+  return {
+    username,
+    posts: posts.map(({ id, date }) => ({ url: `https://www.instagram.com/p/${id}/`, publishedDate: date })),
+    analysis: { posts: posts.map(({ signal }, index) => ({ index: index + 1, signal })) },
+  };
+}
+
+test('profile comparisons keep legacy scans, skip stale findings, and use only dated positives for streaks', () => {
+  const journal = {
+    observations: [scannedProfile('Reader', [
+      { id: 'one', date: '2024-02-28', signal: 'supportive' },
+      { id: 'two', date: '2024-02-29', signal: 'supportive' },
+      { id: 'three', date: '2024-03-01', signal: 'uncertain' },
+      { id: 'four', signal: 'supportive' },
+      { id: 'five', date: '2024-03-02', signal: 'supportive' },
+      { id: 'six', date: '2024-03-03', signal: 'notAnalyzed' },
+    ])],
+    observedPosts: [{ id: 'instagram:five', username: 'reader', stale: true, publishedDate: '2024-03-02', finding: { signal: 'supportive' } }],
+  };
+  const [profile] = getProfileComparisons(journal);
+  assert.equal(profile.username, 'reader');
+  assert.equal(profile.analyzed, 4);
+  assert.equal(profile.supportive, 3);
+  assert.equal(profile.datedCount, 2);
+  assert.equal(profile.streak, 2);
+  assert.equal(profile.signals.uncertain, 1);
+  const [march] = getProfileComparisons(journal, { start: '2024-03-01', end: '2024-04-01' });
+  assert.equal(march.analyzed, 1);
+  assert.equal(march.streak, 0);
+});
+
+test('streaks count actual adjacent days across month and DST boundaries', () => {
+  assert.equal(longestDayStreak(['2024-02-28', '2024-02-29', '2024-03-01', '2024-03-01', '2024-03-03', '2024-02-30']), 3);
+  assert.equal(longestDayStreak(['2024-03-09', '2024-03-10', '2024-03-11']), 3);
+  assert.equal(longestDayStreak([]), 0);
+});
+
+test('profile reactions toggle independently and are removed with their profile', () => {
+  const base = { ...blankJournal(), observations: [scannedProfile('Reader', []), scannedProfile('another', [])] };
+  const toggle = (journal, reaction, username = '@Reader') => editJournal(journal, { type: 'toggleProfileReaction', username, reaction });
+  const reacted = toggle(toggle(toggle(base, 'cheer'), 'useful'), 'inspired', 'another');
+  assert.deepEqual(reacted.profileReactions, { reader: ['cheer', 'useful'], another: ['inspired'] });
+  assert.deepEqual(toggle(reacted, 'cheer').profileReactions.reader, ['useful']);
+  assert.throws(() => toggle(reacted, 'invalid'), /valid reaction/);
+  assert.throws(() => toggle(reacted, 'cheer', 'missing'), /no longer/);
+  const removed = editJournal(reacted, { type: 'removeProfile', username: 'reader' });
+  assert.deepEqual(removed.profileReactions, { another: ['inspired'] });
+  assert.deepEqual(removed.observations.map(profile => profile.username), ['another']);
+});
