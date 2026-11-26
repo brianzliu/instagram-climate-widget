@@ -30,7 +30,7 @@ test('real Chromium extension loads its service worker, popup, and private dashb
     await expect(page.getByRole('button', { name: 'Open my journal' })).toBeVisible();
     await page.goto(`chrome-extension://${extensionId}/index.html`);
     await expect(page.getByRole('heading', { name: 'Your overview', exact: true })).toBeVisible();
-    await expect(page.getByText('Your journal has room to grow.')).toBeVisible();
+    await expect(page.getByText('No actions logged this period.')).toBeVisible();
     await page.getByRole('button', { name: 'Log an action' }).click();
     await page.getByRole('button', { name: 'Save action', exact: true }).click();
     await expect(page.getByText('Took public transport', { exact: true })).toBeVisible();

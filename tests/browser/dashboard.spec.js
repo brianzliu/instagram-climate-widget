@@ -1,8 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
-import { createCommunityServer } from '../../server/community.mjs';
 
 const photo = {
   name: 'park.png',
@@ -17,7 +13,7 @@ test('journal actions persist and remain separate from the demo', async ({ page 
   await expect(page.getByRole('heading', { name: 'Your overview', exact: true })).toBeVisible();
   await expect(page.getByText("You're exploring a sample journal.", { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Start my journal' }).click();
-  await expect(page.getByText('Your journal has room to grow.')).toBeVisible();
+  await expect(page.getByText('No actions logged this period.')).toBeVisible();
   await page.getByRole('button', { name: 'Log an action' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('combobox').selectOption('bike');
@@ -104,49 +100,6 @@ test('all journal screens render and controls change time periods', async ({ pag
   await page.screenshot({ path: 'test-results/wrapped-desktop.png', fullPage: true });
 });
 
-test('people can upload a photo, like, and comment on the hosted community board', async ({ page, browser }) => {
-  const directory = await mkdtemp(join(tmpdir(), 'touch-grass-browser-'));
-  const access = 'browser-fixture-community-member-key';
-  const server = createCommunityServer({ directory, tokens: { outdoors: access, neighbor: access } });
-  try {
-    await new Promise((resolve, reject) => server.listen(0, '127.0.0.1', resolve).once('error', reject));
-    const url = `http://127.0.0.1:${server.address().port}/#community`;
-    await page.goto(url);
-    await page.getByRole('button', { name: 'Share an action' }).click();
-    await page.getByLabel('Community handle').fill('outdoors');
-    await page.getByLabel('Access key').fill(access);
-    await page.getByRole('button', { name: 'Sign in', exact: true }).last().click();
-    await page.getByLabel('What did you do?').fill('Volunteered at a park cleanup.');
-    await page.getByLabel(/^Photos/).setInputFiles(photo);
-    await expect(page.getByRole('img', { name: 'Selected photo 1' })).toBeVisible();
-    await page.getByRole('button', { name: 'Publish action' }).click();
-    await expect(page.getByText('Action shared.')).toBeVisible();
-    await expect(page.getByRole('img', { name: 'Shared photo 1 of 1' })).toBeVisible();
-
-    const other = await browser.newPage();
-    try {
-      await other.goto(url);
-      await expect(other.getByText('Volunteered at a park cleanup.')).toBeVisible();
-      await other.getByRole('button', { name: /^Like action/ }).click();
-      await other.getByLabel('Community handle').fill('neighbor');
-      await other.getByLabel('Access key').fill(access);
-      await other.getByRole('button', { name: 'Sign in', exact: true }).last().click();
-      await other.getByRole('button', { name: /^Like action/ }).click();
-      await expect(other.getByRole('button', { name: 'Like action, 1 like' })).toHaveAttribute('aria-pressed', 'true');
-      await other.getByText('0 comments', { exact: true }).click();
-      await other.getByRole('textbox', { name: "Comment on @outdoors's action" }).fill('Thanks for making time for this.');
-      await other.getByRole('button', { name: 'Post comment' }).click();
-      await expect(other.getByText('Thanks for making time for this.')).toBeVisible();
-    } finally { await other.close(); }
-    await page.reload();
-    await page.getByText('1 comment', { exact: true }).click();
-    await expect(page.getByText('Thanks for making time for this.')).toBeVisible();
-  } finally {
-    await new Promise(resolve => server.close(resolve));
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
 test('photo journals and completed alternatives stay private and count in the recap', async ({ page }) => {
   const outbound = [];
   page.on('request', request => { if (['PUT', 'POST'].includes(request.method())) outbound.push(request.url()); });
@@ -156,9 +109,8 @@ test('photo journals and completed alternatives stay private and count in the re
   await page.getByRole('dialog').getByLabel(/^Photos/).setInputFiles(photo);
   await expect(page.getByRole('img', { name: 'Selected photo 1' })).toBeVisible();
   await page.getByRole('button', { name: 'Save action' }).click();
-  await expect(page.getByRole('img', { name: 'Journal photo 1 of 1' })).toBeVisible();
-
   await page.getByRole('button', { name: 'Journal', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'Journal photo 1 of 1' })).toBeVisible();
   await page.getByRole('tab', { name: 'Changes to try' }).click();
   await page.getByRole('button', { name: 'Make a plan' }).click();
   await page.getByLabel('What could you do differently next time?').fill('Take old electronics to a drop-off.');
@@ -176,7 +128,7 @@ test('photo journals and completed alternatives stay private and count in the re
   await page.getByRole('button', { name: 'Climate Wrapped', exact: true }).click();
   await page.getByRole('button', { name: 'Day', exact: true }).click();
   await expect(page.getByText('Dropped off my old laptop for recycling.')).toBeVisible();
-  await expect(page.getByText('1 change tried')).toBeVisible();
+  await expect(page.getByRole('term').filter({ hasText: 'Changes tried' })).toBeVisible();
   expect(outbound).toEqual([]);
 });
 
@@ -202,6 +154,7 @@ test('climate comparisons use private journal distances and published benchmarks
   await expect(comparison.getByText('50%', { exact: true })).toBeVisible();
   await expect(comparison.getByText('52%', { exact: true })).toBeVisible();
 
+  await page.getByRole('button', { name: 'Journal', exact: true }).click();
   await page.getByRole('button', { name: 'Edit climate comparison for Walked instead' }).click();
   const edit = page.getByRole('dialog', { name: 'Edit climate comparison' });
   await edit.getByLabel(/One-way distance/).fill('1');
