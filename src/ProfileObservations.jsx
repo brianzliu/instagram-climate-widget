@@ -14,23 +14,26 @@ function Observation({ post, logged, onAddAction }) {
 
   return <li className="observation-entry">
     <div className="observation-meta">
-      <time dateTime={post.date || undefined}>{post.date ? formatDate(post.date) : 'Published date unknown'}</time>
+      <time dateTime={post.date || undefined}>{post.date ? formatDate(post.date) : 'No date'}</time>
       <a href={post.url} target="_blank" rel="noreferrer">
         {post.sourceType === 'highlight' ? post.highlightTitle || 'Original Highlight' : 'Original post'}<ExternalLink size={13} />
       </a>
     </div>
-    {post.stale && <small className="observation-status">Edited since last scan</small>}
+    {post.stale && <small className="observation-status">Edited</small>}
     {summary && <p className="observation-summary">{summary}</p>}
-    {(caption || showEvidence) && <dl className="observation-context">
-      {caption && <div><dt>Caption</dt><dd>{caption}</dd></div>}
-      {showEvidence && <div><dt>Evidence</dt><dd>{evidence}</dd></div>}
-    </dl>}
-    {!summary && !caption && !showEvidence && <p className="observation-status">No details captured.</p>}
+    {(caption || showEvidence) && <details className="observation-details">
+      <summary>Post details</summary>
+      <dl className="observation-context">
+        {caption && <div><dt>Caption</dt><dd>{caption}</dd></div>}
+        {showEvidence && <div><dt>Evidence</dt><dd>{evidence}</dd></div>}
+      </dl>
+    </details>}
+    {!summary && !caption && !showEvidence && <p className="observation-status">No details</p>}
     {onAddAction && (
       <div style={{ marginTop: 10 }}>
         {logged
-          ? <span className="observation-logged muted" style={{ fontSize: '.875rem' }}>In your journal</span>
-          : <button type="button" className="text-button observation-log-btn" onClick={() => onAddAction(post)}>Add to journal…</button>}
+          ? <span className="observation-logged muted" style={{ fontSize: '.875rem' }}>Saved</span>
+          : <button type="button" className="text-button observation-log-btn" onClick={() => onAddAction(post)}>Add to journal</button>}
       </div>
     )}
   </li>;
@@ -53,7 +56,7 @@ export default function ProfileObservations({
   if (!posts.length) {
     return <div className="empty">
       <Instagram size={28} />
-      <h3>{hasFilter ? 'No observations match your filters.' : 'No Instagram observations here yet.'}</h3>
+      <h3>{hasFilter ? 'No matches.' : 'No scanned posts yet.'}</h3>
       {hasFilter && onClearFilter && (
         <button type="button" className="button secondary" style={{ marginTop: 14 }} onClick={onClearFilter}>Clear filters</button>
       )}
@@ -76,10 +79,10 @@ export default function ProfileObservations({
     return next;
   });
 
-  return <div className="observation-list">{[...groups].map(([username, entries]) => {
+  return <div className="observation-list">{[...groups].map(([username, entries], index) => {
     const isCollapsed = collapsed.has(username);
     const isMine = Boolean(normalizedHandle && username === normalizedHandle);
-    return <section className="observation-profile" key={username}>
+    return <section className="observation-profile" key={username} style={{ '--stagger': index }}>
       <header className="observation-heading" style={{ flexWrap: 'wrap' }}>
         <ProfileAvatar username={username} avatar={avatars.get(username)} />
         <div>

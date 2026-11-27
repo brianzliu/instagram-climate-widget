@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, ArrowUpRight, BarChart3, CalendarDays, Check, ChevronLeft, ChevronRight, Download, ExternalLink, HelpCircle, Images, Instagram, LayoutDashboard, List, LoaderCircle, Pencil, Plus, Settings2, Sparkles, Sprout, Trash2, Users, X } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowRight, ArrowUpRight, BarChart3, CalendarDays, Check, ChevronLeft, ChevronRight, Download, HelpCircle, Images, Instagram, LayoutDashboard, List, LoaderCircle, Pencil, Plus, Settings2, Sparkles, Sprout, Trash2, Users, X } from 'lucide-react';
 import { ACTIONS, classifyCaption, createAction, dateKey, inRange, monthRange, periodRange } from './domain.js';
 import { downloadFile, extensionAPI, getValue, setValue, JOURNAL_KEYS, loadJournal, changeJournal } from './storage.js';
-import { journalObservations } from './journal-observations.js';
+import { isProfileAvatar, journalObservations } from './journal-observations.js';
 import { normalizeInstagramHandle } from './profile-comparison.js';
+import ProfileAvatar from './ProfileAvatar.jsx';
 import ProfileComparison from './ProfileComparison.jsx';
 import ProfileObservations from './ProfileObservations.jsx';
 import GalleryImport from './GalleryImport.jsx';
@@ -20,20 +21,40 @@ const titles = {
   timeline: 'Journal',
   wrapped: 'Climate Wrapped',
   profiles: 'Community',
-  research: 'Behind Touch Grass',
-  settings: 'Settings & data',
+  research: 'About Touch Grass',
+  settings: 'Settings',
 };
 const instagramHandleKey = 'touch-grass:instagram-handle';
+const instagramAvatarKey = 'touch-grass:instagram-avatar';
 const isCommunityRoute = () => ['#profiles', '#community'].includes(location.hash);
 const isPersonalHash = () => ['#profiles', '#community', '#plans'].includes(location.hash.split('?')[0]);
 
 function Modal({ title, children, onClose }) {
   const ref = useRef();
+  const closeTimer = useRef();
+  const closingRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const [closing, setClosing] = useState(false);
+
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      onCloseRef.current();
+      return;
+    }
+    closingRef.current = true;
+    setClosing(true);
+    closeTimer.current = setTimeout(() => onCloseRef.current(), 160);
+  }, []);
+
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
+
   useEffect(() => {
     const previous = document.activeElement;
     ref.current?.querySelector('input, select, button')?.focus();
     const onKey = e => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') requestClose();
       if (e.key === 'Tab') {
         const items = [...ref.current.querySelectorAll('button, input, select, textarea, a[href]')].filter(el => !el.disabled);
         if (e.shiftKey && document.activeElement === items[0]) { e.preventDefault(); items.at(-1)?.focus(); }
@@ -42,14 +63,16 @@ function Modal({ title, children, onClose }) {
     };
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('keydown', onKey); previous?.focus(); };
-  }, [onClose]);
-  return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}><section className="modal" role="dialog" aria-modal="true" aria-label={title} ref={ref}><div className="modal-head"><h2>{title}</h2><button className="icon-button" aria-label="Close dialog" onClick={onClose}><X size={20} /></button></div>{children}</section></div>;
+  }, [requestClose]);
+  return <div className={`modal-backdrop${closing ? ' is-closing' : ''}`} onMouseDown={e => { if (e.target === e.currentTarget) requestClose(); }}><section className={`modal${closing ? ' is-closing' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}><div className="modal-head"><h2>{title}</h2><button className="icon-button" aria-label="Close dialog" onClick={requestClose}><X size={20} /></button></div>{children}</section></div>;
 }
 
-function InstagramHandleForm({ handle, onSave }) {
+function InstagramHandleForm({ handle, avatarFor, fetchingAvatar, onSave }) {
   const [value, setValue] = useState(handle);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const previewHandle = normalizeInstagramHandle(value) || handle;
+  const previewAvatar = avatarFor(previewHandle);
   return <form onSubmit={async event => {
     event.preventDefault();
     const next = normalizeInstagramHandle(value);
@@ -61,6 +84,10 @@ function InstagramHandleForm({ handle, onSave }) {
     try { await onSave(next); }
     catch (err) { setError(err.message); setSaving(false); }
   }}>
+    <div className="handle-preview">
+      <ProfileAvatar username={previewHandle} avatar={previewAvatar} />
+      <p className="form-note">{fetchingAvatar ? 'Checking Instagram photo…' : 'Your profile photo updates from Instagram when using the extension.'}</p>
+    </div>
     <label>Instagram handle<input value={value} onChange={event => { setValue(event.target.value); setError(''); }} placeholder="@yourhandle" autoComplete="off" autoCapitalize="none" spellCheck={false} /></label>
     {error && <p className="error" role="alert">{error}</p>}
     <button className="button primary full" disabled={saving || (!handle && !value.trim())}>Save handle<Check size={16} /></button>
@@ -152,14 +179,17 @@ function ActivityList({ actions, onEdit, onDelete, onCompare, lastAddedId, hasFi
     if (hasFilter) {
       return <div className="empty">
         <Sprout size={32} />
-        <h3>No matching actions found.</h3>
-        <p>Try a different search or clear your filter to see all actions in this period.</p>
+        <h3>No matches.</h3>
+        <p>Try a different search or clear your filter.</p>
         {onClearFilter && <div className="empty-actions"><button type="button" className="button secondary" onClick={onClearFilter}>Clear search</button></div>}
       </div>;
     }
-    return <div className="empty"><Sprout size={32} /><h3>Your journal has room to grow.</h3><p>Log an action to start seeing your habits over time.</p></div>;
+    return <div className="empty"><Sprout size={32} /><h3>Nothing logged yet.</h3><p>Log an action to get started.</p></div>;
   }
-  return <div className="activity-list">{sorted.map(a => <div className={`activity${a.id === lastAddedId ? ' just-added' : ''}`} data-action-id={a.id} key={a.id}><span className="category-icon transport"><Sprout size={19} /></span><div className="activity-main"><strong>{a.title}</strong>{a.note && <p>{a.note}</p>}<ActionPhotos images={a.photos} label="Journal photo" className="journal-photos" /></div><div className="activity-date"><span>{new Date(`${a.date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span><small>{a.source === 'instagram' ? 'From Instagram' : a.source === 'gallery' ? 'From photo gallery' : a.source === 'next-step' ? 'Change tried' : 'Self-reported'}</small></div>{onEdit && <button className="icon-button activity-edit" aria-label={`Edit ${a.title} on ${a.date}`} title="Edit action" onClick={() => onEdit(a)}><Pencil size={15} /></button>}{onCompare && <button className="icon-button activity-compare" aria-label={`Edit climate comparison for ${a.title}`} title="Edit climate comparison" onClick={() => onCompare(a)}><BarChart3 size={15} /></button>}<button className="icon-button delete-action" aria-label={`Delete ${a.title} on ${a.date}`} onClick={() => onDelete(a.id)}><Trash2 size={15} /></button></div>)}</div>;
+  return <div className="activity-list">{sorted.map((a, index) => {
+    const sourceLabel = a.source === 'instagram' ? 'From Instagram' : a.source === 'gallery' ? 'From photos' : a.source === 'next-step' ? 'Tried idea' : null;
+    return <div className={`activity${a.id === lastAddedId ? ' just-added' : ''}`} style={{ '--row-idx': Math.min(index, 12) }} data-action-id={a.id} key={a.id}><span className="category-icon transport"><Sprout size={19} /></span><div className="activity-main"><strong>{a.title}</strong>{a.note && <p>{a.note}</p>}<ActionPhotos images={a.photos} label="Journal photo" className="journal-photos" /></div><div className="activity-date"><span>{new Date(`${a.date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>{sourceLabel && <small>{sourceLabel}</small>}</div>{onEdit && <button className="icon-button activity-edit" aria-label={`Edit ${a.title} on ${a.date}`} title="Edit action" onClick={() => onEdit(a)}><Pencil size={15} /></button>}{onCompare && <button className="icon-button activity-compare" aria-label={`Edit climate comparison for ${a.title}`} title="Edit climate comparison" onClick={() => onCompare(a)}><BarChart3 size={15} /></button>}<button className="icon-button delete-action" aria-label={`Delete ${a.title} on ${a.date}`} onClick={() => onDelete(a.id)}><Trash2 size={15} /></button></div>;
+  })}</div>;
 }
 
 export default function App() {
@@ -172,9 +202,12 @@ export default function App() {
   const [editingAction, setEditingAction] = useState(null);
   const [prefillAction, setPrefillAction] = useState(null);
   const [lastAddedId, setLastAddedId] = useState(null);
+  const [celebrateKey, setCelebrateKey] = useState(0);
   const [highlightActionId, setHighlightActionId] = useState(null);
   const [planIdea, setPlanIdea] = useState('');
   const [instagramHandle, setInstagramHandle] = useState('');
+  const [instagramAvatar, setInstagramAvatar] = useState(null);
+  const [fetchingAvatar, setFetchingAvatar] = useState(false);
   const [completeStep, setCompleteStep] = useState(null);
   const [journalView, setJournalView] = useState('actions'); const [observedPeriod, setObservedPeriod] = useState('all');
   useEffect(() => () => {
@@ -183,7 +216,14 @@ export default function App() {
     clearTimeout(lastAddedTimer.current);
   }, []);
   useEffect(() => { let canceled = false; setJournal(null); loadJournal(mode).then(data => { if (!canceled) setJournal(data); }).catch(e => setError(e.message)); return () => { canceled = true; }; }, [mode]);
-  useEffect(() => { getValue(instagramHandleKey, '').then(value => setInstagramHandle(normalizeInstagramHandle(value))).catch(e => setError(e.message)); }, []);
+  useEffect(() => {
+    getValue(instagramHandleKey, '').then(value => setInstagramHandle(normalizeInstagramHandle(value))).catch(e => setError(e.message));
+    getValue(instagramAvatarKey, null).then(value => {
+      if (value && typeof value.username === 'string' && isProfileAvatar(value.avatar)) {
+        setInstagramAvatar({ username: normalizeInstagramHandle(value.username), avatar: value.avatar });
+      }
+    }).catch(() => {});
+  }, []);
   useEffect(() => {
     const changed = (changes, area) => { if (area === 'local' && changes[JOURNAL_KEYS[mode]]?.newValue) setJournal(changes[JOURNAL_KEYS[mode]].newValue); };
     const webChanged = e => { if (e.key === JOURNAL_KEYS[mode] && e.newValue) { try { setJournal(JSON.parse(e.newValue)); } catch {} } };
@@ -240,6 +280,7 @@ export default function App() {
       throw e;
     }
     flashAction(action.id);
+    setCelebrateKey(k => k + 1);
     notify(completeStep ? 'Change logged for your next Climate Wrapped.' : savedActionMessage(updated.actions || [], action));
   };
   const quickLog = async kind => {
@@ -328,6 +369,18 @@ export default function App() {
   };
   const visibleActions = actions.filter(action => `${action.title} ${action.note}`.toLowerCase().includes(query.toLowerCase()));
   const recapEnded = range.end <= dateKey();
+  const avatarFor = username => {
+    const normalized = normalizeInstagramHandle(username);
+    if (!normalized) return null;
+    if (instagramAvatar?.username === normalized && isProfileAvatar(instagramAvatar.avatar)) {
+      return instagramAvatar.avatar;
+    }
+    return journal?.observations?.find(p => normalizeInstagramHandle(p.username) === normalized && isProfileAvatar(p.avatar))?.avatar || null;
+  };
+  const matchedObservationAvatar = instagramHandle
+    ? journal?.observations?.find(p => normalizeInstagramHandle(p.username) === instagramHandle && isProfileAvatar(p.avatar))?.avatar
+    : null;
+  const myAvatar = (instagramAvatar?.username === instagramHandle && isProfileAvatar(instagramAvatar.avatar) ? instagramAvatar.avatar : null) || matchedObservationAvatar || null;
 
   function selectPeriod(nextPeriod) {
     setPeriod(nextPeriod);
@@ -346,10 +399,12 @@ export default function App() {
 
   return <div className="app-shell">
     <aside className="sidebar"><a href="#" className="brand" aria-label="Touch Grass home" onClick={e => { e.preventDefault(); changePage('overview'); }}><img className="brand-mascot" src="./touch-grass-logo.png" alt="" /><span className="brand-name">Touch Grass</span></a><nav aria-label="Main navigation">{nav.map(item => <button key={item.id} className={`nav-item ${page === item.id ? 'active' : ''}`} aria-current={page === item.id ? 'page' : undefined} aria-label={item.label} onClick={() => changePage(item.id)}><item.icon size={18} strokeWidth={1.6} />{item.label}</button>)}</nav>
-      <div className="sidebar-bottom"><button className={`nav-item ${page === 'research' ? 'active' : ''}`} onClick={() => changePage('research')}><HelpCircle size={18} />About the project</button><button className={`nav-item ${page === 'settings' ? 'active' : ''}`} onClick={() => changePage('settings')}><Settings2 size={18} />Settings & data</button>
+      <div className="sidebar-bottom"><button className={`nav-item ${page === 'research' ? 'active' : ''}`} onClick={() => changePage('research')}><HelpCircle size={18} />About</button><button className={`nav-item ${page === 'settings' ? 'active' : ''}`} onClick={() => changePage('settings')}><Settings2 size={18} />Settings</button>
         {mode === 'personal' && <button className="sidebar-profile" onClick={() => setModal('instagram-handle')}>
-          <span className="sidebar-profile-icon"><Instagram size={16} /></span>
-          <span><strong>My Instagram profile</strong><small>{instagramHandle ? `@${instagramHandle}` : 'Set your handle'}</small></span>
+          {instagramHandle
+            ? <ProfileAvatar username={instagramHandle} avatar={myAvatar} />
+            : <span className="sidebar-profile-icon"><Instagram size={16} /></span>}
+          <span><strong>My Instagram profile</strong><small>{instagramHandle ? `@${instagramHandle}` : 'Set your handle'}</small>{fetchingAvatar && <small className="sidebar-profile-status">Checking Instagram photo…</small>}</span>
         </button>}
       </div>
     </aside>
@@ -358,16 +413,16 @@ export default function App() {
         {page === 'timeline' && mode === 'personal' && <button className="button secondary" onClick={() => setModal('gallery')} disabled={!journal}><Images size={16} />Scan photo gallery</button>}
         <button className="button primary" onClick={() => setModal('action')} disabled={!journal}><Plus size={16} />Log an action</button>
       </div>}</div>
-        {mode === 'demo' && page !== 'profiles' && <div className="demo-banner"><span><span className="demo-tag">DEMO</span>You're exploring a sample journal. These actions are fictional.</span><button onClick={() => setMode('personal')}>Start my journal<ArrowRight size={14} /></button></div>}
+        {mode === 'demo' && page !== 'profiles' && <div className="demo-banner"><span><span className="demo-tag">DEMO</span>Sample journal — fictional actions.</span><button onClick={() => setMode('personal')}>Start my journal<ArrowRight size={14} /></button></div>}
         {error && <div className="error" role="alert">{error}<button onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></div>}
         {!journal ? <div className="loading"><LoaderCircle className="spin" />Loading your journal…</div> : <div className="page-content" key={page}>
           {['overview', 'timeline', 'wrapped'].includes(page) && (page !== 'timeline' || journalView === 'actions' || (journalView === 'instagram' && observedPeriod === 'period')) && <div className="period-toolbar"><div className="date-controls"><button className="icon-button" aria-label="Previous period" onClick={() => moveDate(-1)}><ChevronLeft size={16} /></button><span><CalendarDays size={15} />{dateLabel}</span><button className="icon-button" aria-label="Next period" disabled={page === 'wrapped' && range.start >= periodRange(new Date(), period).start} onClick={() => moveDate(1)}><ChevronRight size={16} /></button><button className="text-button today" onClick={() => setAnchor(new Date())}>Today</button></div><div className="segmented" aria-label="Time period">{(page === 'wrapped' ? ['day', 'week', 'month'] : ['week', 'month', 'year']).map(p => <button aria-pressed={period === p} className={period === p ? 'selected' : ''} key={p} onClick={() => selectPeriod(p)}>{p[0].toUpperCase() + p.slice(1)}</button>)}</div></div>}
-          {page === 'overview' && <Overview actions={actions} journal={journal} handle={mode === 'personal' ? instagramHandle : ''} anchor={anchor} period={period} demo={mode === 'demo'} onOpenRecap={() => changePage('wrapped')} onOpenCommunity={() => changePage('profiles')} onQuickLog={quickLog} onLogAction={() => setModal('action')} />}
+          {page === 'overview' && <Overview actions={actions} journal={journal} handle={mode === 'personal' ? instagramHandle : ''} anchor={anchor} period={period} demo={mode === 'demo'} celebrateKey={celebrateKey} lastAddedId={lastAddedId} onOpenRecap={() => changePage('wrapped')} onOpenCommunity={() => changePage('profiles')} onQuickLog={quickLog} onLogAction={() => setModal('action')} />}
           {page === 'timeline' && <section className="section timeline-section">
             <div className="journal-view-tabs" role="tablist" aria-label="Journal entries">
-              <button role="tab" aria-selected={journalView === 'actions'} onClick={() => { setJournalView('actions'); setQuery(''); }}>My actions</button>
-              <button role="tab" aria-selected={journalView === 'instagram'} onClick={() => { setJournalView('instagram'); setQuery(''); }}>Instagram observations ({observedPosts.length})</button>
-              {mode === 'personal' && <button role="tab" aria-selected={journalView === 'plans'} onClick={() => setJournalView('plans')}>Changes to try</button>}
+              <button role="tab" aria-selected={journalView === 'actions'} onClick={() => { setJournalView('actions'); setQuery(''); }}>Actions</button>
+              <button role="tab" aria-selected={journalView === 'instagram'} onClick={() => { setJournalView('instagram'); setQuery(''); }}>Instagram ({observedPosts.length})</button>
+              {mode === 'personal' && <button role="tab" aria-selected={journalView === 'plans'} onClick={() => setJournalView('plans')}>Ideas to try</button>}
             </div>
             <div className="tab-panel" key={journalView}>
               {journalView === 'plans'
@@ -375,7 +430,7 @@ export default function App() {
                 : <><div className="journal-filters">
                     <input type="search" aria-label={journalView === 'actions' ? 'Search actions' : 'Search Instagram observations'} placeholder={journalView === 'actions' ? 'Search actions…' : 'Search profiles or posts…'} value={query} onChange={e => setQuery(e.target.value)} />
                     {journalView === 'instagram' && <select aria-label="Observation dates" value={observedPeriod} onChange={e => setObservedPeriod(e.target.value)}>
-                      <option value="all">All published dates</option><option value="period">Selected week, month, or year</option><option value="unknown">Published date unknown</option>
+                      <option value="all">All dates</option><option value="period">This period</option><option value="unknown">No date</option>
                     </select>}
                   </div>
                   {journalView === 'actions'
@@ -385,20 +440,78 @@ export default function App() {
           </section>}
           {page === 'timeline' && journalView === 'actions' && <ClimateComparison actions={actions} demo={mode === 'demo'} onEditAction={mode === 'personal' ? setCompareAction : undefined} />}
           {page === 'wrapped' && <ClimateWrapped actions={actions} anchor={anchor} period={period} dateLabel={dateLabel} demo={mode === 'demo'} recapEnded={recapEnded} onLogAction={() => setModal('action')} onDownload={downloadRecap} onJumpToCurrent={() => { setAnchor(new Date()); }} />}
-          {page === 'profiles' && <ProfileComparison handle={instagramHandle} journal={journal} onSetHandle={() => setModal('instagram-handle')} onDeleteProfile={deleteProfile} onReact={reactToProfile} onViewPosts={username => { setPage('timeline'); setJournalView('instagram'); setObservedPeriod('all'); setQuery(username); }} onPlanIdea={makePlan} />}
-          {page === 'research' && <div className="reading-layout"><section><span className="eyebrow">A SYNTHESIS PROJECT</span><h2>What changes when<br />climate actions become visible?</h2><p>Touch Grass explores how social visibility, positive reinforcement, and reflection affect climate motivation and judgments of others. It is a research prototype for voluntary participants.</p><h3>What the profile widget can tell you</h3><p>An image-capable model reads the first 10 accessible grid posts and their captions. It suggests encouraging feedback on visible climate-friendly actions. Pinned posts may come first. Images are resized before analysis, and individual post findings remain available for review.</p><h3>What it cannot tell you</h3><p>Posts are curated. A photograph cannot reveal an entire lifestyle, the reason for a trip, access to transport, or someone's values. Model findings are uncertain observations, not verified emissions estimates. No ranking of people or moral score is assigned.</p><h3>Why a positive action journal?</h3><p>Research on goal monitoring, changing social norms, and anticipated emotions informs the design. It does not establish that this extension changes real behavior. That question needs a participant study.</p><ul className="source-list"><li><a href="https://doi.org/10.1037/bul0000025" target="_blank" rel="noreferrer">Harkin et al., 2016<ArrowUpRight size={14} /></a><span>A meta-analysis of progress monitoring and goal attainment.</span></li><li><a href="https://doi.org/10.1177/0956797617719950" target="_blank" rel="noreferrer">Sparkman & Walton, 2017<ArrowUpRight size={14} /></a><span>Dynamic norms and sustainable behavior.</span></li><li><a href="https://doi.org/10.1371/journal.pone.0188781" target="_blank" rel="noreferrer">Schneider et al., 2017<ArrowUpRight size={14} /></a><span>Anticipated pride and guilt in environmental decisions.</span></li></ul></section><aside className="context-note"><Sprout size={25} /><h3>Built for reflection.</h3><p>Positive actions are worth noticing. So are the circumstances that make them possible.</p><p>The journal records actions without converting them into a person's worth.</p><span className="tiny-label">UC SAN DIEGO · SYNTHESIS</span></aside></div>}
-          {page === 'settings' && <div className="settings-layout">{(extensionAPI || import.meta.env.DEV) && <section className="section"><h2>OpenRouter connection</h2><p>The local backend holds your API key. The extension never stores or displays it.</p><div className="code-block">OPENROUTER_API_KEY=your_key<br />OPENROUTER_MODEL=google/gemini-2.5-flash</div><p>Add these to <code>.env</code> in the project folder, then run <code>npm run api</code>. Choose an image-capable model available to your OpenRouter account.</p><div className="connection-row"><span className={`connection-dot ${health?.configured ? 'connected' : ''}`} /><span>{health?.checking ? 'Checking connection…' : health?.error || (health ? health.configured ? `Connected · ${health.model}` : 'Backend online. Set OPENROUTER_API_KEY in .env.' : 'Connection not checked')}</span><button className="button secondary" onClick={checkHealth} disabled={health?.checking}>Test connection</button></div><p className="form-note">Scanning sends new post photos and captions to OpenRouter. Publishing to the community requires a separate review.</p>
-          {extensionAPI && health?.publisher && <div className="settings-row"><div><strong>Community posts for @{health.publisher}</strong><p>Remove this profile and its photos from the shared site.</p></div><button className="button danger" onClick={() => setModal('unshare')}>Remove shared posts</button></div>}</section>}<section className="section"><h2>Your data</h2><p>{mode === 'demo' ? 'You are viewing fictional demo data. Your personal journal is stored separately.' : 'Your actions and profile analyses are stored locally in this browser.'}</p><div className="settings-row"><div><strong>Export this journal</strong><p>Download actions, notes, and profile analyses as JSON.</p></div><button className="button secondary" onClick={exportJournal}><Download size={16} />Export JSON</button></div>{mode === 'personal' && <div className="settings-row"><div><strong>Import personal actions</strong><p>Bring actions from your Touch Grass JSON export into this browser.</p></div><input type="file" aria-label="Import personal actions" accept=".json,application/json" onChange={importActions} /></div>}<div className="settings-row"><div><strong>Clear {mode === 'demo' ? 'demo' : 'personal'} data</strong><p>Removes all records in this mode. This cannot be undone.</p></div><button className="button danger" onClick={() => setModal('clear')}><Trash2 size={16} />Clear data</button></div></section><section className="section"><h2>Instagram permissions</h2><p>The widget runs only on Instagram. Collection starts when you click Scan. It opens one temporary background tab at a time to read posts, then closes it. It does not read DMs, post, like, follow, or change your account.</p><p>In Zen, allow this extension to access Instagram through the browser's extension permissions if the widget does not appear. Instagram layout changes and access restrictions can interrupt collection.</p></section></div>}
+          {page === 'profiles' && <ProfileComparison handle={instagramHandle} myAvatar={myAvatar} journal={journal} onSetHandle={() => setModal('instagram-handle')} onDeleteProfile={deleteProfile} onReact={reactToProfile} onViewPosts={username => { setPage('timeline'); setJournalView('instagram'); setObservedPeriod('all'); setQuery(username); }} onPlanIdea={makePlan} />}
+          {page === 'research' && <div className="reading-layout">
+            <section>
+              <span className="eyebrow">A SYNTHESIS PROJECT</span>
+              <h2>What changes when<br />climate actions become visible?</h2>
+              <p>Touch Grass is a research prototype exploring how noticing everyday climate-friendly actions shapes motivation and social perception. Everything stays local in your browser unless you choose to export or share.</p>
+              <ul className="about-highlights">
+                <li>Tracks personal climate wins privately alongside optional context.</li>
+                <li>Treats Instagram posts as uncertain observations, never moral scores or carbon proof.</li>
+              </ul>
+              <details className="info-disclosure">
+                <summary>Research &amp; citations</summary>
+                <h3>What the profile widget can tell you</h3>
+                <p>An image-capable model reads the first 10 accessible grid posts and their captions. It suggests encouraging feedback on visible climate-friendly actions. Pinned posts may come first. Images are resized before analysis, and individual post findings remain available for review.</p>
+                <h3>What it cannot tell you</h3>
+                <p>Posts are curated. A photograph cannot reveal an entire lifestyle, the reason for a trip, access to transport, or someone's values. Model findings are uncertain observations, not verified emissions estimates. No ranking of people or moral score is assigned.</p>
+                <h3>Why a positive action journal?</h3>
+                <p>Research on goal monitoring, changing social norms, and anticipated emotions informs the design. It does not establish that this extension changes real behavior. That question needs a participant study.</p>
+                <ul className="source-list"><li><a href="https://doi.org/10.1037/bul0000025" target="_blank" rel="noreferrer">Harkin et al., 2016<ArrowUpRight size={14} /></a><span>A meta-analysis of progress monitoring and goal attainment.</span></li><li><a href="https://doi.org/10.1177/0956797617719950" target="_blank" rel="noreferrer">Sparkman &amp; Walton, 2017<ArrowUpRight size={14} /></a><span>Dynamic norms and sustainable behavior.</span></li><li><a href="https://doi.org/10.1371/journal.pone.0188781" target="_blank" rel="noreferrer">Schneider et al., 2017<ArrowUpRight size={14} /></a><span>Anticipated pride and guilt in environmental decisions.</span></li></ul>
+              </details>
+            </section>
+            <aside className="context-note"><Sprout size={25} /><h3>Built for reflection.</h3><p>Positive actions are worth noticing. So are the circumstances that make them possible.</p><p>The journal records actions without converting them into a person's worth.</p><span className="tiny-label">UC SAN DIEGO · SYNTHESIS</span></aside>
+          </div>}
+          {page === 'settings' && <div className="settings-layout">
+            {(extensionAPI || import.meta.env.DEV) && <section className="section">
+              <h2>OpenRouter connection</h2>
+              <div className="connection-row"><span className={`connection-dot ${health?.configured ? 'connected' : ''}`} /><span>{health?.checking ? 'Checking connection…' : health?.error || (health ? health.configured ? `Connected · ${health.model}` : 'Backend online. Set OPENROUTER_API_KEY in .env.' : 'Connection not checked')}</span><button className="button secondary" onClick={checkHealth} disabled={health?.checking}>Test connection</button></div>
+              {extensionAPI && health?.publisher && <div className="settings-row"><div><strong>Community posts for @{health.publisher}</strong><p>Remove this profile and its photos from the shared site.</p></div><button className="button danger" onClick={() => setModal('unshare')}>Remove shared posts</button></div>}
+            </section>}
+            <section className="section">
+              <h2>Your data</h2>
+              <p>{mode === 'demo' ? 'Demo data is fictional and stored separately.' : 'Actions and observations stay local in this browser.'}</p>
+              <div className="settings-row"><div><strong>Export journal</strong><p>Download actions, notes, and observations as JSON.</p></div><button className="button secondary" onClick={exportJournal}><Download size={16} />Export JSON</button></div>
+              {mode === 'personal' && <div className="settings-row"><div><strong>Import personal actions</strong><p>Load actions from a Touch Grass JSON export.</p></div><input type="file" aria-label="Import personal actions" accept=".json,application/json" onChange={importActions} /></div>}
+              <div className="settings-row"><div><strong>Clear {mode === 'demo' ? 'demo' : 'personal'} data</strong><p>Delete all {mode} records from this browser.</p></div><button className="button danger" onClick={() => setModal('clear')}><Trash2 size={16} />Clear data</button></div>
+            </section>
+            <details className="info-disclosure">
+              <summary>Setup &amp; permissions</summary>
+              {(extensionAPI || import.meta.env.DEV) && <>
+                <p>The local backend holds your API key. The extension never stores or displays it.</p>
+                <div className="code-block">OPENROUTER_API_KEY=your_key<br />OPENROUTER_MODEL=google/gemini-2.5-flash</div>
+                <p>Add these to <code>.env</code> in the project folder, then run <code>npm run api</code>. Choose an image-capable model available to your OpenRouter account.</p>
+                <p className="form-note">Scanning sends new post photos and captions to OpenRouter. Publishing to the community requires a separate review.</p>
+              </>}
+              <h3>Instagram permissions</h3>
+              <p>The widget runs only on Instagram. Collection starts when you click Scan. It opens one temporary background tab at a time to read posts, then closes it. It does not read DMs, post, like, follow, or change your account.</p>
+              <p>In Zen, allow this extension to access Instagram through the browser's extension permissions if the widget does not appear. Instagram layout changes and access restrictions can interrupt collection.</p>
+            </details>
+          </div>}
         </div>}
 
       </main>
     </div>
     {toast && <div className={`toast${toastLeaving ? ' toast-leaving' : ''}`} role="status"><Check size={17} />{toast}</div>}
     {modal === 'instagram-handle' && <Modal title="My Instagram profile" onClose={() => setModal(null)}>
-      <InstagramHandleForm handle={instagramHandle} onSave={async handle => {
+      <InstagramHandleForm handle={instagramHandle} avatarFor={avatarFor} fetchingAvatar={fetchingAvatar} onSave={async handle => {
         await setValue(instagramHandleKey, handle);
         setInstagramHandle(handle);
         setModal(null);
+        if (handle && !avatarFor(handle) && extensionAPI) {
+          setFetchingAvatar(true);
+          extensionAPI.runtime.sendMessage({ type: 'FETCH_PROFILE_AVATAR', username: handle })
+            .then(async response => {
+              if (response?.avatar && isProfileAvatar(response.avatar)) {
+                const entry = { username: handle, avatar: response.avatar };
+                await setValue(instagramAvatarKey, entry);
+                setInstagramAvatar(entry);
+              }
+            })
+            .catch(() => {})
+            .finally(() => setFetchingAvatar(false));
+        }
       }} />
     </Modal>}
     {modal === 'gallery' && mode === 'personal' && <Modal title="Scan photo gallery" onClose={() => setModal(null)}>

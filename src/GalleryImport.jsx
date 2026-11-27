@@ -78,14 +78,14 @@ export default function GalleryImport({ onSave, onClose }) {
       const notices = [];
       if (prepared.length < files.length) {
         const skipped = files.length - prepared.length;
-        notices.push(`${skipped} ${skipped === 1 ? 'photo was' : 'photos were'} skipped because the format or size could not be read.`);
+        notices.push(`Skipped ${skipped} unsupported ${skipped === 1 ? 'photo' : 'photos'}.`);
       }
       let hints = [];
       try {
         hints = await readHints(prepared, scan.signal);
       } catch {
         setHintsFailed(true);
-        notices.push('Used filenames and dates. For picture recognition, start the local API on macOS with Swift installed.');
+        notices.push('Matched by filename and date.');
       }
       if (scan.signal.aborted) return;
       setNotice(notices.join(' '));
@@ -126,7 +126,7 @@ export default function GalleryImport({ onSave, onClose }) {
     } catch {
       if (!scan.signal.aborted) {
         setHintsFailed(true);
-        setNotice('Used filenames and dates. For picture recognition, start the local API on macOS with Swift installed.');
+        setNotice('Matched by filename and date.');
       }
     } finally {
       if (!scan.signal.aborted) setBusy('');
@@ -156,7 +156,7 @@ export default function GalleryImport({ onSave, onClose }) {
   }
 
   return <form className="gallery-import" onSubmit={save}>
-    <p>Choose photos to find possible journal actions. Confirm that you took each action before saving it.</p>
+    <p>Pick photos to suggest actions, then confirm before saving.</p>
     <label className="gallery-import-picker" htmlFor={inputId}><span><ImagePlus size={18} />Choose photos</span>
       <input id={inputId} type="file" accept={GALLERY_TYPES.join(',')} multiple disabled={Boolean(busy)} onChange={choose} />
     </label>
@@ -164,7 +164,7 @@ export default function GalleryImport({ onSave, onClose }) {
       <div className="gallery-import-notice" role="status">
         {notice && <p className="muted">{notice}</p>}
         {hintsFailed && items.length > 0 && !busy && (
-          <button type="button" className="text-button" onClick={retryHints}>Retry picture recognition</button>
+          <button type="button" className="text-button" onClick={retryHints}>Retry photo check</button>
         )}
       </div>
     )}
@@ -217,7 +217,7 @@ export default function GalleryImport({ onSave, onClose }) {
         </fieldset>;
       })}</div>
       <label className="gallery-import-check gallery-import-attach"><input type="checkbox" checked={attach} disabled={Boolean(busy)}
-        onChange={event => setAttach(event.target.checked)} /><Camera size={17} />Keep selected photos with the actions</label>
+        onChange={event => setAttach(event.target.checked)} /><Camera size={17} />Attach photos to actions</label>
       <button className="button primary full" disabled={!selected.length || Boolean(busy)}>
         {selected.length ? `Save ${selected.length} ${selected.length === 1 ? 'action' : 'actions'}` : 'Save actions'}<Check size={16} />
       </button>

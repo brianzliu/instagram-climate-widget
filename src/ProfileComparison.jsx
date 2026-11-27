@@ -15,10 +15,10 @@ function InstagramLink({ className }) {
   return <a className={className} href="https://www.instagram.com/" target="_blank" rel="noreferrer">Open Instagram<ArrowUpRight size={14} /></a>;
 }
 
-function ProfileHeading({ username, profile, mine, onSetHandle, onDeleteProfile, onViewPosts }) {
+function ProfileHeading({ username, profile, avatar, mine, onSetHandle, onDeleteProfile, onViewPosts }) {
   return <div className={`profile-column ${mine ? 'profile-column-mine' : 'profile-column-peer'}`}>
     <div className="profile-column-name">
-      {username && <ProfileAvatar username={username} avatar={profile?.avatar} />}
+      {username && <ProfileAvatar username={username} avatar={avatar ?? profile?.avatar} />}
       <div className="profile-column-identity">
         {mine && <small>My Instagram profile</small>}
         {username ? <strong>@{username}</strong> : mine ? null : <span>No other profiles scanned</span>}
@@ -54,11 +54,11 @@ function FindingCount({ row, signal }) {
 
 function streakLabel(row) {
   if (!row) return <span className="profile-no-data" aria-label="No scan data">–</span>;
-  if (!row.datedCount) return <span className="profile-no-data">No dated findings</span>;
+  if (!row.datedCount) return <span className="profile-no-data">No dates</span>;
   return `${row.streak} ${row.streak === 1 ? 'day' : 'days'}`;
 }
 
-export default function ProfileComparison({ handle, journal, onSetHandle, onReact, onDeleteProfile, onViewPosts, onPlanIdea }) {
+export default function ProfileComparison({ handle, myAvatar, journal, onSetHandle, onReact, onDeleteProfile, onViewPosts, onPlanIdea }) {
   const profiles = useMemo(() => getProfileComparisons(journal), [journal]);
   const [selectedPeer, setSelectedPeer] = useState('');
   const username = normalizeInstagramHandle(handle);
@@ -79,8 +79,8 @@ export default function ProfileComparison({ handle, journal, onSetHandle, onReac
 
   if (!profiles.length) return <section className="profile-comparison-empty">
     <Instagram aria-hidden="true" size={28} />
-    <h2>Scan profiles to get started</h2>
-    <p className="profile-comparison-tip">Open an Instagram profile with the Touch Grass extension widget to scan posts.</p>
+    <h2>No profiles scanned yet</h2>
+    <p className="profile-comparison-tip">Scan an Instagram profile with the extension to compare.</p>
     <div className="profile-comparison-empty-actions">
       <InstagramLink className="button secondary" />
       {onSetHandle && <button type="button" className="button secondary" onClick={onSetHandle}>Add your handle</button>}
@@ -100,20 +100,20 @@ export default function ProfileComparison({ handle, journal, onSetHandle, onReac
       <colgroup><col className="profile-metric-column" /><col /><col /></colgroup>
       <thead><tr>
         <td />
-        <th scope="col"><ProfileHeading username={username} profile={self} mine onSetHandle={onSetHandle} onDeleteProfile={onDeleteProfile} /></th>
+        <th scope="col"><ProfileHeading username={username} profile={self} avatar={self?.avatar || myAvatar} mine onSetHandle={onSetHandle} onDeleteProfile={onDeleteProfile} /></th>
         <th scope="col"><ProfileHeading username={peer?.username} profile={peer} onDeleteProfile={onDeleteProfile} onViewPosts={onViewPosts} /></th>
       </tr></thead>
       <tbody>
-        <tr><th scope="row">Items analyzed</th><td>{self?.analyzed ?? '–'}</td><td>{peer?.analyzed ?? '–'}</td></tr>
+        <tr><th scope="row">Posts checked</th><td>{self?.analyzed ?? '–'}</td><td>{peer?.analyzed ?? '–'}</td></tr>
         {PROFILE_SIGNALS.map(({ id, label }) => <tr key={id}>
           <th scope="row">{label}</th>
           <td className="profile-findings-mine"><FindingCount row={self} signal={id} /></td>
           <td className="profile-findings-peer"><FindingCount row={peer} signal={id} /></td>
         </tr>)}
-        <tr><th scope="row">Longest observed streak</th><td>{streakLabel(self)}</td><td>{streakLabel(peer)}</td></tr>
+        <tr><th scope="row">Best streak</th><td>{streakLabel(self)}</td><td>{streakLabel(peer)}</td></tr>
       </tbody>
     </table>
-    <p className="profile-comparison-note">Findings cover sampled posts and Highlights. Streaks count consecutive publication dates with positive findings.</p>
+    <p className="profile-comparison-note">Based on scanned posts &amp; Highlights.</p>
     {peer && <div className="profile-reactions">
       <span>React to @{peer.username}’s scan</span>
       <div role="group" aria-label={`Local reactions to @${peer.username}’s scan`}>
@@ -125,7 +125,7 @@ export default function ProfileComparison({ handle, journal, onSetHandle, onReac
     {peer && activeReactions.includes('useful') && onPlanIdea && (
       <div className="profile-plan-prompt">
         <button type="button" className="text-button" onClick={() => onPlanIdea(peerIdea)}>
-          Turn an observation into a private plan ↗
+          Save an idea to try ↗
         </button>
       </div>
     )}

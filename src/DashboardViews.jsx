@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRight, CalendarDays, Download, Sparkles, Sprout } from 'lucide-react';
 import { CATEGORIES, chartBuckets, dateKey, periodRange } from './domain.js';
 import { longestDayStreak } from './profile-comparison.js';
@@ -75,7 +75,7 @@ function TrendChart({ actions, anchor, period }) {
                 onFocus={() => setActive(bucket.date)} onBlur={() => setActive(null)}
                 onPointerEnter={event => { if (event.pointerType === 'mouse') setActive(bucket.date); }}
                 onClick={() => setActive(bucket.date)}>
-                <span aria-hidden="true" className="stack" style={{ height: `${bucket.total / max * 100}%`, '--i': Math.min(index, 16) }}><span className="action-bar" /></span>
+                <span key={`${bucket.date}-${bucket.total}`} aria-hidden="true" className="stack" style={{ height: `${bucket.total / max * 100}%`, '--i': Math.min(index, 16) }}><span className="action-bar" /></span>
               </button>
             : <div className="bar-track" aria-hidden="true" />}
           <span className="bar-label" aria-hidden="true">{period !== 'month' || index === 0 || (index + 1) % 5 === 0 ? bucket.label : ''}</span>
@@ -93,57 +93,115 @@ function TrendChart({ actions, anchor, period }) {
   </div>;
 }
 
-export function Overview({ actions, journal, handle: _handle, anchor, period, demo, onOpenRecap, onOpenCommunity, onQuickLog, onLogAction }) {
+export function Overview({
+  actions,
+  journal,
+  handle: _handle,
+  anchor,
+  period,
+  demo,
+  celebrateKey,
+  lastAddedId,
+  onOpenRecap,
+  onOpenCommunity,
+  onQuickLog,
+  onLogAction,
+}) {
   const [quickBusy, setQuickBusy] = useState('');
+  const [justLogged, setJustLogged] = useState('');
+  const [celebrating, setCelebrating] = useState(false);
+  const justLoggedTimer = useRef(null);
+  const celebrateTimer = useRef(null);
+  const prevCelebrateKey = useRef(celebrateKey);
   const recent = [...actions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
   const streak = longestDayStreak(actions.map(action => action.date));
   const active30 = rollingActiveDays(journal?.actions || []);
   const periodKey = periodRange(anchor, period).start;
+  const displayCount = useCountUp(actions.length, periodKey);
+  const displayStreak = useCountUp(streak, periodKey);
+
+  useEffect(() => () => {
+    clearTimeout(justLoggedTimer.current);
+    clearTimeout(celebrateTimer.current);
+  }, []);
+
+  useEffect(() => {
+    if (celebrateKey && celebrateKey !== prevCelebrateKey.current) {
+      prevCelebrateKey.current = celebrateKey;
+      setCelebrating(true);
+      clearTimeout(celebrateTimer.current);
+      celebrateTimer.current = setTimeout(() => setCelebrating(false), 700);
+    } else {
+      prevCelebrateKey.current = celebrateKey;
+    }
+  }, [celebrateKey]);
 
   async function handleQuickLog(kind) {
     if (!onQuickLog || quickBusy) return;
     setQuickBusy(kind);
-    try { await onQuickLog(kind); }
-    finally { setQuickBusy(''); }
+    try {
+      await onQuickLog(kind);
+      setJustLogged(kind);
+      clearTimeout(justLoggedTimer.current);
+      justLoggedTimer.current = setTimeout(() => setJustLogged(''), 900);
+      if (celebrateKey === undefined) {
+        setCelebrating(true);
+        clearTimeout(celebrateTimer.current);
+        celebrateTimer.current = setTimeout(() => setCelebrating(false), 700);
+      }
+    } finally {
+      setQuickBusy('');
+    }
   }
 
   return <>
     <div className="stats-row overview-stats">
-      <div>
+      <div className={celebrating ? 'is-celebrating' : undefined}>
         <span>Actions logged<Sprout size={22} aria-hidden="true" /></span>
-        <strong>{actions.length}<small>{actions.length === 1 ? 'action' : 'actions'}</small></strong>
+        <strong>{displayCount}<small>{actions.length === 1 ? 'action' : 'actions'}</small></strong>
         {recent.length ? <ul className="overview-action-list">
-          {recent.map(action => <li key={action.id}><span>{action.title}</span><time dateTime={action.date}>{shortDate(action.date)}</time></li>)}
-        </ul> : <p className="overview-stat-note">
-          No actions logged this period.
-          {onLogAction && <> <button type="button" className="text-button" onClick={onLogAction}>Record an action</button></>}
-        </p>}
-        {onQuickLog && <div className="overview-quick-log" role="group" aria-label="Quick log action">
-          {QUICK_LOGS.map(([kind, label]) => (
-            <button key={kind} type="button" className="overview-quick-chip" disabled={Boolean(quickBusy)}
-              onClick={() => handleQuickLog(kind)}>
-              {label}
-            </button>
+          {recent.map(action => (
+            <li key={action.id} className={action.id === lastAddedId ? 'just-added' : undefined}>
+              <span>{action.title}</span><time dateTime={action.date}>{shortDate(action.date)}</time>
+            </li>
           ))}
-        </div>}
+        </ul> : <p className="overview-stat-note">
+          Nothing logged yet.
+          {onLogAction && <> <button type="button" className="text-button" onClick={onLogAction}>Log one</button></>}
+        </p>}
       </div>
       <div>
         <span>Day streak<CalendarDays size={22} aria-hidden="true" /></span>
-        <strong>{streak}<small>{streak === 1 ? 'day' : 'days'}</small></strong>
-        <p className="overview-stat-note">Your longest run this period</p>
-        {active30 > 0 && <p className="overview-stat-note">Active {active30} {active30 === 1 ? 'day' : 'days'} in the last 30 days</p>}
-        <button type="button" className="text-button overview-peer-link" onClick={onOpenCommunity}>Compare in Community<ArrowUpRight size={14} /></button>
+        <strong>{displayStreak}<small>{streak === 1 ? 'day' : 'days'}</small></strong>
+        <p className="overview-stat-note">{active30 > 0 ? `${active30} of the last 30 days` : 'Log a few days to build a streak'}</p>
+        <button type="button" className="overview-peer-link" onClick={onOpenCommunity}>Compare in Community<ArrowUpRight size={14} /></button>
       </div>
     </div>
+    {onQuickLog && <div className="quick-log-bar" role="group" aria-label="Quick log action">
+      <span>Quick log</span>
+      <div className="overview-quick-log">
+        {QUICK_LOGS.map(([kind, label]) => (
+          <button
+            key={kind}
+            type="button"
+            className={`overview-quick-chip${justLogged === kind ? ' just-logged' : ''}`}
+            disabled={Boolean(quickBusy)}
+            onClick={() => handleQuickLog(kind)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>}
     <div className="overview-feature-row">
       <section className="overview-trend" aria-labelledby="trend-heading">
-        <h2 id="trend-heading">Your actions over time</h2>
+        <h2 id="trend-heading">Over time</h2>
         <TrendChart key={`${period}-${periodKey}`} actions={actions} anchor={anchor} period={period} />
       </section>
       <aside className="overview-recap-link">
         <Sparkles size={28} aria-hidden="true" />
         <h3>Climate Wrapped</h3>
-        <p className="overview-recap-teaser">{actions.length ? `${actionCount(actions.length)} this period` : 'See your calendar recap'}</p>
+        <p className="overview-recap-teaser">{actions.length ? `${actions.length} logged` : 'Monthly recap'}</p>
         <button type="button" className="text-button" onClick={onOpenRecap}>Open recap<ArrowUpRight size={16} /></button>
       </aside>
     </div>
@@ -171,37 +229,38 @@ export function ClimateWrapped({ actions, anchor, period, dateLabel, demo, recap
           <p>
             {dateLabel}
             {demo && <span className="recap-fictional">Fictional demo</span>}
-            {hasPreview && <span className="recap-preview-pill">Preview · still growing</span>}
+            {hasPreview && <span className="recap-preview-pill">Preview</span>}
           </p>
           {showTicket ? <>
             <div className="recap-ticket-count"><strong>{displayTotal}</strong><span>{summary.total === 1 ? 'Action' : 'Actions'} logged</span></div>
             <dl className="recap-ticket-facts">
-              <div><dt>Days with an action</dt><dd>{summary.days}</dd></div>
+              <div><dt>Active days</dt><dd>{summary.days}</dd></div>
               {changesTried > 0 && <div><dt>Changes tried</dt><dd>{changesTried}</dd></div>}
               {Object.entries(CATEGORIES).map(([id, category]) => summary.categories[id] > 0 && (
                 <div key={id}><dt>{category.short}</dt><dd>{summary.categories[id]}</dd></div>
               ))}
             </dl>
           </> : <div className="recap-ticket-message">
-            <h2>{recapEnded ? 'No actions in this period' : 'This recap is still growing'}</h2>
-            <p>{recapEnded ? 'Log an action for this period to see a recap.' : 'Your recap is ready after this period ends.'}</p>
+            <h2>{recapEnded ? 'Nothing logged yet' : 'Still growing'}</h2>
+            <p>{recapEnded ? 'Log an action to see your recap.' : 'Ready after this period ends.'}</p>
           </div>}
         </div>
         <div className={`recap-calendar recap-calendar-${period}`} role={showTicket ? 'group' : 'img'} aria-label={`Calendar for ${dateLabel}`}>
           {period !== 'day' && ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => <span className="recap-weekday" key={day} aria-hidden="true">{day}</span>)}
           {days.map((day, index) => {
             const firstOffset = index === 0 ? { gridColumnStart: offset + 1 } : undefined;
+            const tileIndex = Math.min(index, 30);
             const dayNumber = Number(day.date.slice(-2));
             if (day.total > 0) {
               const activeIndex = activeCounter++;
               return <button key={day.date} type="button" className="recap-day" data-activity={Math.min(day.total, 2)}
-                style={{ ...firstOffset, '--day-idx': activeIndex }} aria-label={`${shortDate(day.date)}, ${actionCount(day.total)}`}
+                style={{ ...firstOffset, '--day-idx': activeIndex, '--tile-idx': tileIndex }} aria-label={`${shortDate(day.date)}, ${actionCount(day.total)}`}
                 aria-pressed={day.date === selectedDay?.date} aria-controls={detailsId}
                 onClick={() => setSelection({ calendar: calendarKey, date: day.date })}>
                 {dayNumber}<small>{day.total > 99 ? '99+' : day.total}</small>
               </button>;
             }
-            return <span key={day.date} className="recap-day" style={firstOffset} aria-hidden="true">{dayNumber}</span>;
+            return <span key={day.date} className="recap-day" style={{ ...firstOffset, '--tile-idx': tileIndex }} aria-hidden="true">{dayNumber}</span>;
           })}
         </div>
       </div>
@@ -213,10 +272,10 @@ export function ClimateWrapped({ actions, anchor, period, dateLabel, demo, recap
               <ul>{selectedDay.entries.map(action => <li key={action.id}>{action.title}</li>)}</ul>
             </div>}
           </div>
-          <button type="button" className="button secondary" onClick={onDownload}><Download size={16} />{hasPreview ? 'Save preview recap' : 'Save my recap'}</button>
+          <button type="button" className="button secondary" onClick={onDownload}><Download size={16} />Save recap</button>
         </> : <div className="recap-stub-actions">
           {recapEnded && onJumpToCurrent && (
-            <button type="button" className="button secondary" onClick={onJumpToCurrent}>Preview current period</button>
+            <button type="button" className="button secondary" onClick={onJumpToCurrent}>Preview this month</button>
           )}
           <button type="button" className="button secondary" onClick={onLogAction}>Log an action</button>
         </div>}

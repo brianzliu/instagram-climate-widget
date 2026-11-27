@@ -100,5 +100,5 @@ export function classifyCaption(caption) {
   ];
   const uncertain = /\b(not|never|didn't|didn’t|haven't|haven’t|wish|maybe|could|would|want to|going to|plan to)\b/.test(text) || text.includes('?');
   const matches = rules.filter(([, rule]) => rule.test(text));
-  return matches.map(([kind]) => ({ kind, category: ACTIONS.find(a => a.id === kind).category, label: ACTIONS.find(a => a.id === kind).label, confidence: uncertain ? 'Needs context' : 'Caption match', reason: uncertain ? 'This may describe a plan, a question, or a negated action. Confirm what happened.' : 'A phrase in the caption matches a local rule. The image and real-world action have not been verified.' }));
+  return matches.map(([kind]) => ({ kind, category: ACTIONS.find(a => a.id === kind).category, label: ACTIONS.find(a => a.id === kind).label, confidence: uncertain ? 'Needs context' : 'Caption match', reason: uncertain ? 'Might be a plan or question — check before saving.' : 'Check that this happened before saving.' }));
 }

@@ -12,13 +12,13 @@ export function NextSteps({ steps, onPlan, onComplete, onRemove, onViewAction })
   const completed = steps.filter(step => step.actionId).length;
   return <div className="next-steps">
     <div className="section-heading">
-      <div><h2>One change to try</h2><p>Pick a practical alternative for next time. Try it, then log what worked.</p></div>
-      <button type="button" className="button secondary" onClick={() => onPlan(null)}>Make a plan</button>
+      <div><h2>Ideas to try</h2><p>Pick one small change for next time.</p></div>
+      <button type="button" className="button secondary" onClick={() => onPlan(null)}>Add plan</button>
     </div>
     {completed > 0 && <p className="steps-milestone"><Sprout size={18} />{completed} {completed === 1 ? 'change tried' : 'changes tried'}</p>}
     {steps.length === 0 ? (
       <div className="empty bordered" style={{ padding: '28px 18px', textAlign: 'left' }}>
-        <p style={{ marginBottom: 12 }}>Start small with an optional idea, or write your own plan:</p>
+        <p style={{ marginBottom: 12 }}>Pick an idea or write your own:</p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {STARTER_IDEAS.map(idea => (
             <button key={idea} type="button" className="button secondary" style={{ fontSize: '.9rem', minHeight: 38, padding: '7px 14px' }}
@@ -59,14 +59,13 @@ export function PlanForm({ idea, onSave }) {
     catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }}>
-    {idea && <p className="plan-idea">Starting idea — adjust it below so it fits your week.</p>}
-    <label>What could you do differently next time?
+    <label>What do you want to try?
       <textarea key={idea || 'blank'} name="title" rows={3} required maxLength={300}
         defaultValue={idea || ''}
         placeholder="Take old electronics to a drop-off instead of throwing them out." />
     </label>
-    <p className="form-note">Your plan stays in this browser. It counts in Climate Wrapped after you log what you did.</p>
+    <p className="form-note">Stays private on this device.</p>
     {error && <p className="error" role="alert">{error}</p>}
-    <button className="button primary" disabled={busy}>Save private plan</button>
+    <button className="button primary" disabled={busy}>Save plan</button>
   </form>;
 }
