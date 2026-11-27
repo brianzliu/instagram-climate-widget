@@ -1,13 +1,53 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { ArrowUpRight, CalendarDays, Download, Sparkles, Sprout } from 'lucide-react';
-import { chartBuckets, periodRange } from './domain.js';
-import { getProfileComparisons, longestDayStreak } from './profile-comparison.js';
+import { CATEGORIES, chartBuckets, dateKey, periodRange } from './domain.js';
+import { longestDayStreak } from './profile-comparison.js';
 import { ClimateComparison } from './ClimateComparison.jsx';
 import { recapData } from './dashboard-recap.js';
 import './dashboard-views.css';
 
 const shortDate = date => new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const actionCount = total => `${total} ${total === 1 ? 'action' : 'actions'}`;
+
+const QUICK_LOGS = [
+  ['bus', 'Took transit'],
+  ['plant', 'Plant-based meal'],
+  ['reuse', 'Reused item'],
+];
+
+function rollingActiveDays(actions = []) {
+  if (!actions.length) return 0;
+  const today = dateKey();
+  const start = new Date();
+  start.setDate(start.getDate() - 29);
+  const minDate = dateKey(start);
+  return new Set(actions.filter(action => action.date >= minDate && action.date <= today).map(action => action.date)).size;
+}
+
+function useCountUp(target, resetKey) {
+  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const [value, setValue] = useState(target);
+
+  useEffect(() => {
+    if (reduced || !target) {
+      setValue(target);
+      return undefined;
+    }
+    let frame;
+    const start = performance.now();
+    const duration = 380;
+    const tick = now => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setValue(Math.round(target * eased));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, resetKey, reduced]);
+
+  return reduced ? target : value;
+}
 
 function TrendChart({ actions, anchor, period }) {
   const [active, setActive] = useState(null);
@@ -35,12 +75,12 @@ function TrendChart({ actions, anchor, period }) {
                 onFocus={() => setActive(bucket.date)} onBlur={() => setActive(null)}
                 onPointerEnter={event => { if (event.pointerType === 'mouse') setActive(bucket.date); }}
                 onClick={() => setActive(bucket.date)}>
-                <span aria-hidden="true" className="stack" style={{ height: `${bucket.total / max * 100}%` }}><span className="action-bar" /></span>
+                <span aria-hidden="true" className="stack" style={{ height: `${bucket.total / max * 100}%`, '--i': Math.min(index, 16) }}><span className="action-bar" /></span>
               </button>
             : <div className="bar-track" aria-hidden="true" />}
           <span className="bar-label" aria-hidden="true">{period !== 'month' || index === 0 || (index + 1) % 5 === 0 ? bucket.label : ''}</span>
         </div>)}
-        {focusBucket && <div id={tooltipId} role="tooltip" className="chart-detail" style={{
+        {focusBucket && <div key={focusBucket.date} id={tooltipId} role="tooltip" className="chart-detail" style={{
           '--position': `${(buckets.indexOf(focusBucket) + .5) / buckets.length * 100}%`,
           '--height': focusBucket.total / max,
         }}>
@@ -53,12 +93,19 @@ function TrendChart({ actions, anchor, period }) {
   </div>;
 }
 
-export function Overview({ actions, journal, handle, anchor, period, demo, onOpenRecap, onOpenCommunity }) {
+export function Overview({ actions, journal, handle: _handle, anchor, period, demo, onOpenRecap, onOpenCommunity, onQuickLog, onLogAction }) {
+  const [quickBusy, setQuickBusy] = useState('');
   const recent = [...actions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
   const streak = longestDayStreak(actions.map(action => action.date));
-  const peers = getProfileComparisons(journal, periodRange(anchor, period))
-    .filter(peer => peer.username !== handle).slice(0, 3);
+  const active30 = rollingActiveDays(journal?.actions || []);
   const periodKey = periodRange(anchor, period).start;
+
+  async function handleQuickLog(kind) {
+    if (!onQuickLog || quickBusy) return;
+    setQuickBusy(kind);
+    try { await onQuickLog(kind); }
+    finally { setQuickBusy(''); }
+  }
 
   return <>
     <div className="stats-row overview-stats">
@@ -67,18 +114,25 @@ export function Overview({ actions, journal, handle, anchor, period, demo, onOpe
         <strong>{actions.length}<small>{actions.length === 1 ? 'action' : 'actions'}</small></strong>
         {recent.length ? <ul className="overview-action-list">
           {recent.map(action => <li key={action.id}><span>{action.title}</span><time dateTime={action.date}>{shortDate(action.date)}</time></li>)}
-        </ul> : <p className="overview-stat-note">No actions logged this period.</p>}
+        </ul> : <p className="overview-stat-note">
+          No actions logged this period.
+          {onLogAction && <> <button type="button" className="text-button" onClick={onLogAction}>Record an action</button></>}
+        </p>}
+        {onQuickLog && <div className="overview-quick-log" role="group" aria-label="Quick log action">
+          {QUICK_LOGS.map(([kind, label]) => (
+            <button key={kind} type="button" className="overview-quick-chip" disabled={Boolean(quickBusy)}
+              onClick={() => handleQuickLog(kind)}>
+              {label}
+            </button>
+          ))}
+        </div>}
       </div>
       <div>
         <span>Day streak<CalendarDays size={22} aria-hidden="true" /></span>
         <strong>{streak}<small>{streak === 1 ? 'day' : 'days'}</small></strong>
         <p className="overview-stat-note">Your longest run this period</p>
-        {peers.length ? <div className="overview-peer-streaks">
-          <span>From dated findings in profile scans</span>
-          <ul>{peers.map(peer => <li key={peer.username}>
-            <span>@{peer.username}</span><span>{peer.datedCount ? `${peer.streak} ${peer.streak === 1 ? 'day' : 'days'}` : 'No dated findings'}</span>
-          </li>)}</ul>
-        </div> : <button className="text-button overview-peer-link" onClick={onOpenCommunity}>Compare in Community<ArrowUpRight size={14} /></button>}
+        {active30 > 0 && <p className="overview-stat-note">Active {active30} {active30 === 1 ? 'day' : 'days'} in the last 30 days</p>}
+        <button type="button" className="text-button overview-peer-link" onClick={onOpenCommunity}>Compare in Community<ArrowUpRight size={14} /></button>
       </div>
     </div>
     <div className="overview-feature-row">
@@ -89,65 +143,85 @@ export function Overview({ actions, journal, handle, anchor, period, demo, onOpe
       <aside className="overview-recap-link">
         <Sparkles size={28} aria-hidden="true" />
         <h3>Climate Wrapped</h3>
-        <button className="text-button" onClick={onOpenRecap}>Open recap<ArrowUpRight size={16} /></button>
+        <p className="overview-recap-teaser">{actions.length ? `${actionCount(actions.length)} this period` : 'See your calendar recap'}</p>
+        <button type="button" className="text-button" onClick={onOpenRecap}>Open recap<ArrowUpRight size={16} /></button>
       </aside>
     </div>
     <ClimateComparison actions={actions} demo={demo} />
   </>;
 }
 
-export function ClimateWrapped({ actions, anchor, period, dateLabel, demo, recapEnded, onLogAction, onDownload }) {
+export function ClimateWrapped({ actions, anchor, period, dateLabel, demo, recapEnded, onLogAction, onDownload, onJumpToCurrent }) {
   const [selection, setSelection] = useState(null);
   const detailsId = useId();
   const hasRecap = recapEnded && actions.length > 0;
-  const { days, offset, summary, changesTried, highlight } = recapData(hasRecap ? actions : [], anchor, period);
+  const hasPreview = !hasRecap && actions.length > 0;
+  const showTicket = hasRecap || hasPreview;
+  const { days, offset, summary, changesTried, highlight } = recapData(showTicket ? actions : [], anchor, period);
   const calendarKey = `${period}-${days[0].date}-${demo}`;
+  const displayTotal = useCountUp(summary.total, `${calendarKey}-${summary.total}`);
   const selectedDay = days.find(day => day.total && selection?.calendar === calendarKey && day.date === selection.date)
     || days.find(day => day.date === highlight?.date);
+  let activeCounter = 0;
+
   return <>
     <section className="recap-ticket" aria-label={`Recap for ${dateLabel}`}>
       <div className="recap-ticket-body">
         <div className="recap-ticket-summary">
-          <p>{dateLabel}{demo && <span className="recap-fictional">Fictional demo</span>}</p>
-          {hasRecap ? <>
-            <div className="recap-ticket-count"><strong>{summary.total}</strong><span>{summary.total === 1 ? 'Action' : 'Actions'} logged</span></div>
+          <p>
+            {dateLabel}
+            {demo && <span className="recap-fictional">Fictional demo</span>}
+            {hasPreview && <span className="recap-preview-pill">Preview · still growing</span>}
+          </p>
+          {showTicket ? <>
+            <div className="recap-ticket-count"><strong>{displayTotal}</strong><span>{summary.total === 1 ? 'Action' : 'Actions'} logged</span></div>
             <dl className="recap-ticket-facts">
               <div><dt>Days with an action</dt><dd>{summary.days}</dd></div>
               {changesTried > 0 && <div><dt>Changes tried</dt><dd>{changesTried}</dd></div>}
+              {Object.entries(CATEGORIES).map(([id, category]) => summary.categories[id] > 0 && (
+                <div key={id}><dt>{category.short}</dt><dd>{summary.categories[id]}</dd></div>
+              ))}
             </dl>
           </> : <div className="recap-ticket-message">
             <h2>{recapEnded ? 'No actions in this period' : 'This recap is still growing'}</h2>
             <p>{recapEnded ? 'Log an action for this period to see a recap.' : 'Your recap is ready after this period ends.'}</p>
           </div>}
         </div>
-        <div className={`recap-calendar recap-calendar-${period}`} role={hasRecap ? 'group' : 'img'} aria-label={`Calendar for ${dateLabel}`}>
+        <div className={`recap-calendar recap-calendar-${period}`} role={showTicket ? 'group' : 'img'} aria-label={`Calendar for ${dateLabel}`}>
           {period !== 'day' && ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => <span className="recap-weekday" key={day} aria-hidden="true">{day}</span>)}
           {days.map((day, index) => {
-            const style = index === 0 ? { gridColumnStart: offset + 1 } : undefined;
+            const firstOffset = index === 0 ? { gridColumnStart: offset + 1 } : undefined;
             const dayNumber = Number(day.date.slice(-2));
-            return day.total > 0
-              ? <button key={day.date} type="button" className="recap-day" data-activity={Math.min(day.total, 2)}
-                  style={style} aria-label={`${shortDate(day.date)}, ${actionCount(day.total)}`}
-                  aria-pressed={day.date === selectedDay?.date} aria-controls={detailsId}
-                  onClick={() => setSelection({ calendar: calendarKey, date: day.date })}>
-                  {dayNumber}<small>{day.total > 99 ? '99+' : day.total}</small>
-                </button>
-              : <span key={day.date} className="recap-day" style={style} aria-hidden="true">{dayNumber}</span>;
+            if (day.total > 0) {
+              const activeIndex = activeCounter++;
+              return <button key={day.date} type="button" className="recap-day" data-activity={Math.min(day.total, 2)}
+                style={{ ...firstOffset, '--day-idx': activeIndex }} aria-label={`${shortDate(day.date)}, ${actionCount(day.total)}`}
+                aria-pressed={day.date === selectedDay?.date} aria-controls={detailsId}
+                onClick={() => setSelection({ calendar: calendarKey, date: day.date })}>
+                {dayNumber}<small>{day.total > 99 ? '99+' : day.total}</small>
+              </button>;
+            }
+            return <span key={day.date} className="recap-day" style={firstOffset} aria-hidden="true">{dayNumber}</span>;
           })}
         </div>
       </div>
       <div className="recap-ticket-stub">
-        {hasRecap ? <>
+        {showTicket ? <>
           <div id={detailsId} aria-live="polite" aria-atomic="true">
             {selectedDay && <div key={selectedDay.date} className="recap-day-details">
               <span>{shortDate(selectedDay.date)} · {actionCount(selectedDay.total)}</span>
               <ul>{selectedDay.entries.map(action => <li key={action.id}>{action.title}</li>)}</ul>
             </div>}
           </div>
-          <button className="button secondary" onClick={onDownload}><Download size={16} />Save my recap</button>
-        </> : <button className="button secondary" onClick={onLogAction}>Log an action</button>}
+          <button type="button" className="button secondary" onClick={onDownload}><Download size={16} />{hasPreview ? 'Save preview recap' : 'Save my recap'}</button>
+        </> : <div className="recap-stub-actions">
+          {recapEnded && onJumpToCurrent && (
+            <button type="button" className="button secondary" onClick={onJumpToCurrent}>Preview current period</button>
+          )}
+          <button type="button" className="button secondary" onClick={onLogAction}>Log an action</button>
+        </div>}
       </div>
     </section>
-    {hasRecap && <ClimateComparison actions={actions} demo={demo} />}
+    {showTicket && <ClimateComparison actions={actions} demo={demo} />}
   </>;
 }

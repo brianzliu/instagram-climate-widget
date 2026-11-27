@@ -60,3 +60,64 @@ test('Climate Wrapped calendar reveals the selected day’s actions', async ({ p
   await expect(details.getByRole('listitem')).toHaveText(['Refilled my bottle']);
   await expect(page.getByRole('button', { name: 'Save my recap' })).toBeEnabled();
 });
+
+test('quick-log, action editing, Climate Wrapped preview, and timeframe preservation work together', async ({ page }) => {
+  await page.goto('http://127.0.0.1:5173');
+  await page.getByRole('button', { name: 'Start my journal' }).click();
+  await page.getByRole('button', { name: 'Week', exact: true }).click();
+  await page.getByRole('button', { name: 'Took transit', exact: true }).click();
+  await expect(page.getByText('Took public transport', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Climate Wrapped', exact: true }).click();
+  await page.getByRole('button', { name: 'Preview current period' }).click();
+  await expect(page.getByText('Preview · still growing')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save preview recap' })).toBeEnabled();
+
+  await page.getByRole('button', { name: 'Journal', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Week', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: /Edit Took public transport/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit action' });
+  await dialog.getByLabel(/Notes/).fill('Afternoon express route.');
+  await dialog.getByRole('button', { name: 'Save action' }).click();
+  await expect(page.getByText('Afternoon express route.')).toBeVisible();
+});
+
+test('Instagram observations require explicit review to add to journal and #plans?idea prefills PlanForm', async ({ page }) => {
+  const today = dateKey(new Date());
+  await page.addInitScript(({ today }) => {
+    const observedPosts = [{
+      id: 'instagram:bus1',
+      username: 'samplepeer',
+      url: 'https://www.instagram.com/p/bus1/',
+      caption: 'I took the bus to campus today.',
+      publishedDate: today,
+      finding: { signal: 'supportive', observation: 'Took the campus bus.', evidence: 'Caption mentions taking the bus.' },
+    }];
+    localStorage.setItem('evergreen:personal:v1', JSON.stringify({
+      version: 1,
+      actions: [],
+      observations: [{ username: 'samplepeer', posts: [] }],
+      observedPosts,
+      responses: [],
+    }));
+  }, { today });
+
+  await page.goto('http://127.0.0.1:5173/#community');
+  await page.getByRole('button', { name: 'Useful idea', exact: true }).click();
+  await page.getByRole('button', { name: /Turn an observation into a private plan/ }).click();
+  const planDialog = page.getByRole('dialog', { name: 'Plan a change' });
+  await expect(planDialog.getByLabel('What could you do differently next time?')).toHaveValue('Took the campus bus.');
+  await planDialog.getByRole('button', { name: 'Close dialog' }).click();
+
+  await page.getByRole('button', { name: 'Community', exact: true }).click();
+  await page.getByRole('button', { name: 'View posts' }).click();
+  await page.getByRole('button', { name: 'Add to journal…' }).click();
+  const addDialog = page.getByRole('dialog', { name: 'Add action from Instagram' });
+  await expect(addDialog.getByRole('combobox')).toHaveValue('bus');
+  await addDialog.getByRole('button', { name: 'Save action' }).click();
+  await expect(page.getByText('In your journal')).toBeVisible();
+
+  await page.goto('http://127.0.0.1:5173/#plans?idea=Bring%20a%20reusable%20mug');
+  await page.getByRole('button', { name: 'Start my journal' }).click();
+  await expect(page.getByRole('dialog', { name: 'Plan a change' }).getByLabel('What could you do differently next time?')).toHaveValue('Bring a reusable mug');
+});
