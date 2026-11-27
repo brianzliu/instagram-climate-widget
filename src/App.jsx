@@ -25,6 +25,7 @@ const titles = {
 };
 const instagramHandleKey = 'touch-grass:instagram-handle';
 const isCommunityRoute = () => ['#profiles', '#community'].includes(location.hash);
+const isPersonalHash = () => ['#profiles', '#community', '#plans'].includes(location.hash.split('?')[0]);
 
 function Modal({ title, children, onClose }) {
   const ref = useRef();
@@ -162,7 +163,7 @@ function ActivityList({ actions, onEdit, onDelete, onCompare, lastAddedId, hasFi
 }
 
 export default function App() {
-  const [page, setPage] = useState(() => isCommunityRoute() ? 'profiles' : 'overview'); const [mode, setMode] = useState(() => extensionAPI || isCommunityRoute() ? 'personal' : 'demo'); const [journal, setJournal] = useState(null); const [anchor, setAnchor] = useState(new Date()); const [period, setPeriod] = useState('month'); const [modal, setModal] = useState(null); const [toast, setToast] = useState(''); const [toastLeaving, setToastLeaving] = useState(false); const [error, setError] = useState(''); const [query, setQuery] = useState(''); const [health, setHealth] = useState(null);
+  const [page, setPage] = useState(() => isCommunityRoute() ? 'profiles' : 'overview'); const [mode, setMode] = useState(() => extensionAPI || isPersonalHash() ? 'personal' : 'demo'); const [journal, setJournal] = useState(null); const [anchor, setAnchor] = useState(new Date()); const [period, setPeriod] = useState('month'); const [modal, setModal] = useState(null); const [toast, setToast] = useState(''); const [toastLeaving, setToastLeaving] = useState(false); const [error, setError] = useState(''); const [query, setQuery] = useState(''); const [health, setHealth] = useState(null);
   const toastTimer = useRef();
   const toastLeaveTimer = useRef();
   const lastAddedTimer = useRef();

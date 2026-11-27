@@ -117,7 +117,7 @@ test('Instagram observations require explicit review to add to journal and #plan
   await addDialog.getByRole('button', { name: 'Save action' }).click();
   await expect(page.getByText('In your journal')).toBeVisible();
 
+  await page.goto('about:blank');
   await page.goto('http://127.0.0.1:5173/#plans?idea=Bring%20a%20reusable%20mug');
-  await page.getByRole('button', { name: 'Start my journal' }).click();
   await expect(page.getByRole('dialog', { name: 'Plan a change' }).getByLabel('What could you do differently next time?')).toHaveValue('Bring a reusable mug');
 });
