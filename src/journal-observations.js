@@ -1,4 +1,4 @@
-import { instagramHighlightId } from './instagram-highlight.js';
+import { instagramStoryTarget } from './instagram-highlight.js';
 import { dateKey } from './domain.js';
 import { isCompressedPhoto } from './action-photos.js';
 
@@ -18,12 +18,24 @@ export function observationDate(post) {
 function entriesForProfile(profile) {
   return (profile.posts || []).map((post, i) => {
     const match = /^https:\/\/(?:www\.)?instagram\.com\/(?:[\w.]+\/)?(?:p|reel)\/([\w-]+)\/?$/.exec(post.url || '');
-    const highlightId = instagramHighlightId(post.url);
-    if (!match && !highlightId) return null;
+    const target = instagramStoryTarget(post.url);
+    if (!match && !target) return null;
+    const storyDay = target?.kind === 'story'
+      ? (validDay(post.publishedDate) ? post.publishedDate : (post.analyzedAt || profile.analyzedAt || '').slice(0, 10) || 'current')
+      : null;
+    const id = target?.kind === 'highlight'
+      ? `instagram:highlight-${target.id}`
+      : target?.kind === 'story'
+        ? `instagram:story-${target.username}-${storyDay}`
+        : `instagram:${match[1]}`;
     return {
-      id: highlightId ? `instagram:highlight-${highlightId}` : `instagram:${match[1]}`,
+      id,
       username: profile.username, url: post.url,
-      ...(highlightId ? { sourceType: 'highlight', highlightTitle: post.highlightTitle || 'Highlight' } : {}),
+      ...(target?.kind === 'highlight' ? { sourceType: 'highlight', highlightTitle: post.highlightTitle || 'Highlight' } : {}),
+      ...(target?.kind === 'story' ? { sourceType: 'story' } : {}),
+      ...(typeof post.slideCount === 'number' ? { slideCount: post.slideCount } : {}),
+      ...(post.firstSlideKey ? { firstSlideKey: post.firstSlideKey } : {}),
+      ...(post.coverKey ? { coverKey: post.coverKey } : {}),
       revision: post.revision || null, gridRevision: post.gridRevision || null,
       caption: post.caption || '', photoCount: post.photoCount || 0,
       publishedAt: typeof post.publishedAt === 'string' && !Number.isNaN(Date.parse(post.publishedAt)) ? post.publishedAt : null,

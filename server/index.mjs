@@ -24,14 +24,15 @@ export function validateInput(body) {
       images++;
     }
   }
-  if (images === 0 && !body.posts.some(post => post.captionSource === 'post heading' && post.caption.trim())) throw new Error('No readable photos or captions were collected.');
+  if (images === 0 && !body.posts.some(post => ['post heading', 'highlight viewer', 'story viewer'].includes(post.captionSource) && post.caption.trim())) throw new Error('No readable photos or captions were collected.');
   return body.posts;
 }
 export function buildRequest(posts, model, maxTokens = 5000) {
   validateInput({ posts });
   const content = [{ type: 'text', text: `Analyze these ${posts.length} entries in the supplied order. A Highlight entry may contain several story frames. Captions may be missing; that absence is not evidence of an action. Images are compressed. Some carousel slides or video content may be inaccessible. Output JSON matching the schema.` }];
   posts.forEach((post, i) => {
-    content.push({ type: 'text', text: JSON.stringify({ index: i + 1, kind: post.sourceType === 'highlight' ? 'Instagram Highlight' : 'grid post', caption: post.caption, captionSource: post.captionSource || 'unknown', collectionWarnings: post.warnings || [], photoCount: post.images.length, isVideo: !!post.isVideo }) });
+    const kind = post.sourceType === 'story' ? 'Instagram story' : post.sourceType === 'highlight' ? 'Instagram Highlight' : 'grid post';
+    content.push({ type: 'text', text: JSON.stringify({ index: i + 1, kind, caption: post.caption, captionSource: post.captionSource || 'unknown', collectionWarnings: post.warnings || [], photoCount: post.images.length, isVideo: !!post.isVideo }) });
     post.images.forEach(url => content.push({ type: 'image_url', image_url: { url, detail: 'low' } }));
   });
   content.push({ type: 'text', text: `Return exactly ${posts.length} post findings. Required indices: ${posts.map((_, i) => i + 1).join(', ')}. Include notRelevant findings for unrelated posts; do not omit them.` });

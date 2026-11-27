@@ -1,8 +1,8 @@
 import { profileFromDocument, gridPosts } from './collector.js';
-import { profileHighlights } from './highlights.js';
+import { discoverProfileHighlights, profileHighlights, profileStories } from './highlights.js';
 import { compressImage } from './compress.js';
 import { datedActions } from '../src/widget-dates.js';
-import { gridRevision, matchesGridRevision, postRevision } from '../src/post-revision.js';
+import { gridRevision, highlightTrayRevision, matchesGridRevision, postRevision } from '../src/post-revision.js';
 import styles from './widget.css';
 import grassLogo from '../public/touch-grass-logo.png';
 import { MAX_ANALYSIS_PHOTOS, MAX_PHOTOS_PER_POST, MAX_PROFILE_POSTS } from '../src/analysis-limits.js';
@@ -110,11 +110,17 @@ function render() {
   if (!shadow) return;
   if (result && !showScanOptions) return showResults(result);
   const shared = actionList(sharedActions());
+  const stories = currentUsername ? profileStories(document, currentUsername) : [];
   shell(`${shared ? `<div class="action-scroll">${shared}</div>` : ''}
     <button class="primary" id="analyze" ${busy ? 'disabled' : ''}>${busy ? '<span class="spinner"></span>Scanning…' : 'Scan posts'}</button>
-    <button class="secondary highlight-scan" id="highlights" ${busy ? 'disabled' : ''}>Scan highlights</button>`, JOURNAL_FOOTER);
+    <button class="secondary highlight-scan" id="highlights" ${busy ? 'disabled' : ''}>Scan highlights</button>
+    ${stories.length ? `<button class="secondary highlight-scan" id="scan-story" ${busy ? 'disabled' : ''}>Scan active story</button>` : ''}`, JOURNAL_FOOTER);
   shadow.getElementById('analyze')?.addEventListener('click', () => analyze());
   shadow.getElementById('highlights')?.addEventListener('click', () => analyze(true));
+  shadow.getElementById('scan-story')?.addEventListener('click', () => analyze(true, {
+    includeStories: true,
+    selectedUrls: stories.map(story => story.url),
+  }));
   bindJournalButton();
 }
 
@@ -221,7 +227,57 @@ async function captureProfileAvatar(photo) {
   return null;
 }
 
-async function analyze(highlight = false) {
+async function fetchPostImages(items, portraitAware, stillHere) {
+  if (!items.length) return { images: [], originalBytes: 0, compressedBytes: 0, warnings: [] };
+  try {
+    const batch = await message({
+      type: 'FETCH_AND_COMPRESS_IMAGES',
+      items: items.map(photo => ({ url: photo.url, dataUrl: photo.dataUrl, mediaKey: photo.mediaKey, portraitAware })),
+    });
+    stillHere();
+    if (Array.isArray(batch?.images)) {
+      let originalBytes = 0, compressedBytes = 0;
+      const images = [];
+      const warnings = [];
+      for (const [j, entry] of batch.images.entries()) {
+        if (entry?.error) { warnings.push(`Photo ${j + 1}: ${entry.error}`); continue; }
+        if (entry?.dataUrl) {
+          images.push(entry.dataUrl);
+          originalBytes += entry.originalBytes || 0;
+          compressedBytes += entry.compressedBytes || Math.round(entry.dataUrl.length * .75);
+        }
+      }
+      return { images, originalBytes, compressedBytes, warnings };
+    }
+  } catch (e) {
+    stillHere();
+    if (!/Unknown Touch Grass request/i.test(e?.message || '')) throw e;
+  }
+  const images = [];
+  const warnings = [];
+  let originalBytes = 0, compressedBytes = 0;
+  for (const [j, photo] of items.entries()) {
+    stillHere();
+    try {
+      if (photo.dataUrl && photo.dataUrl.startsWith('data:image/jpeg;base64,') && photo.dataUrl.length <= 200000) {
+        images.push(photo.dataUrl);
+        const bytes = Math.round(photo.dataUrl.length * .75);
+        originalBytes += bytes;
+        compressedBytes += bytes;
+        continue;
+      }
+      const raw = await message({ type: 'FETCH_IMAGE', url: photo.url });
+      stillHere();
+      const compressed = await compressImage(raw.dataUrl);
+      originalBytes += raw.originalBytes || 0;
+      compressedBytes += Math.round(compressed.length * .75);
+      images.push(compressed);
+    } catch (e) { stillHere(); warnings.push(`Photo ${j + 1}: ${e.message}`); }
+  }
+  return { images, originalBytes, compressedBytes, warnings };
+}
+
+async function analyze(highlight = false, options = {}) {
   if (busy) return;
   keepWidgetOpen();
   busy = true;
@@ -229,6 +285,7 @@ async function analyze(highlight = false) {
   const context = scanContext;
   const username = currentUsername;
   const previous = result;
+  const sessionId = highlight ? crypto.randomUUID() : null;
   const stillHere = () => {
     if (canceled || scanContext !== context || !host?.isConnected
       || location.pathname.replace(/\/$/, '').toLowerCase() !== `/${username.toLowerCase()}`) {
@@ -255,7 +312,16 @@ async function analyze(highlight = false) {
     }
     let posts, profileAvatar;
     if (highlight) {
-      posts = profileHighlights(document);
+      posts = await discoverProfileHighlights(document, () => { stillHere(); return true; });
+      if (options.includeStories) {
+        const stories = profileStories(document, username);
+        const seenUrls = new Set(posts.map(post => post.url));
+        posts = [...stories.filter(story => !seenUrls.has(story.url)), ...posts].slice(0, MAX_PROFILE_POSTS);
+      }
+      if (Array.isArray(options.selectedUrls) && options.selectedUrls.length) {
+        const allowed = new Set(options.selectedUrls);
+        posts = posts.filter(post => allowed.has(post.url));
+      }
       if (posts.length) profileAvatar = captureProfileAvatar(profileFromDocument(document, location.pathname)?.photo);
     } else {
       const profileScroll = window.scrollY;
@@ -282,26 +348,63 @@ async function analyze(highlight = false) {
       local.set(post.url, { post, finding: previous.analysis.posts.find(finding => finding.index === i + 1) });
     }
     const shared = new Map((sharedProfile?.posts || []).map(post => [post.url, post]));
-    const collected = [], findings = [], pending = [];
-    let originalBytes = 0, compressedBytes = 0, photosCollected = 0, reused = 0;
+    const collected = [], findings = [], pending = [], imageTasks = [];
+    let originalBytes = 0, compressedBytes = 0, photosCollected = 0, photosReserved = 0, reused = 0;
     for (const [i, tile] of posts.entries()) {
       stillHere();
-      showProgress(`${highlight ? 'Highlight' : 'Post'} ${i + 1} of ${posts.length}…`, i, posts.length);
-      let data;
-      const photoBudget = Math.min(MAX_PHOTOS_PER_POST, MAX_ANALYSIS_PHOTOS - photosCollected);
-      try { data = await message({ type: highlight ? 'COLLECT_HIGHLIGHT' : 'COLLECT_POST', url: tile.url, maxPhotos: photoBudget }); }
-      catch (e) { stillHere(); data = { caption: '', captionSource: 'missing', images: [], warnings: [e.message], isVideo: false }; }
-      const revision = await postRevision({ ...data, images: data.images.slice(0, photoBudget) });
-      stillHere();
+      const itemSourceType = highlight ? (tile.sourceType || 'highlight') : 'post';
+      const itemLabel = itemSourceType === 'story' ? 'Story' : highlight ? 'Highlight' : 'Post';
+      showProgress(`${itemLabel} ${i + 1} of ${posts.length}…`, i, posts.length);
       const saved = local.get(tile.url);
       const published = shared.get(tile.url);
-      const images = [];
-      const key = gridRevision(tile);
-      let finding;
+      const key = highlight ? highlightTrayRevision(tile) : gridRevision(tile);
       const cachedFinding = saved?.finding;
       const currentPolicy = cachedFinding?.analysisPolicyVersion === health.analysisPolicyVersion;
-      if (revision && saved?.post.revision === revision && cachedFinding && cachedFinding.signal !== 'notAnalyzed'
-        && !saved.post.stale && (currentPolicy || !health.configured || cachedFinding.fromCommunity)) {
+      const canReuseBase = Boolean(saved?.post.revision && cachedFinding && cachedFinding.signal !== 'notAnalyzed'
+        && !saved.post.stale && (currentPolicy || !health.configured || cachedFinding.fromCommunity));
+      const photoBudget = Math.min(MAX_PHOTOS_PER_POST, Math.max(0, MAX_ANALYSIS_PHOTOS - photosReserved));
+      let data;
+      if (photoBudget <= 0 && !canReuseBase) {
+        data = { caption: '', captionSource: 'missing', images: [], warnings: ['Photo limit reached.'], isVideo: false };
+      } else {
+        try {
+          if (highlight) {
+            data = await message({
+              type: 'COLLECT_HIGHLIGHT',
+              url: tile.url,
+              maxPhotos: photoBudget,
+              ...(posts.length > 1 ? { sessionId } : {}),
+              ...(tile.title && tile.title !== 'Highlight' ? { title: tile.title } : {}),
+              ...(canReuseBase && saved.post.slideCount && saved.post.firstSlideKey && !options.forceRefresh
+                ? { expectedSlideCount: saved.post.slideCount, expectedFirstSlideKey: saved.post.firstSlideKey }
+                : {}),
+            });
+          } else {
+            data = await message({ type: 'COLLECT_POST', url: tile.url, maxPhotos: photoBudget });
+          }
+        } catch (e) {
+          stillHere();
+          data = { caption: '', captionSource: 'missing', images: [], warnings: [e.message], isVideo: false };
+        }
+      }
+      stillHere();
+      if (data?.cachedMatch && canReuseBase) {
+        findings[i] = { ...cachedFinding, index: i + 1 };
+        reused++;
+        collected.push({
+          ...saved.post,
+          ...(highlight ? { sourceType: itemSourceType, highlightTitle: tile.title || saved.post.highlightTitle } : {}),
+          gridRevision: key,
+          images: [],
+          warnings: data.warnings || [],
+        });
+        continue;
+      }
+      const selectedPhotos = (data.images || []).slice(0, photoBudget);
+      const revision = await postRevision({ ...data, images: selectedPhotos });
+      stillHere();
+      let finding;
+      if (revision && saved?.post.revision === revision && canReuseBase) {
         finding = cachedFinding;
       } else if (revision && published?.revision === revision) {
         finding = { observation: published.action, signal: 'supportive', evidence: 'Reviewed and shared by this profile owner.', confidence: 'high', fromCommunity: true };
@@ -314,35 +417,63 @@ async function analyze(highlight = false) {
         findings[i] = { ...finding, index: i + 1 };
         reused++;
       }
-      if (!finding || (shareEnabled && finding.signal === 'supportive' && published?.revision !== revision && !shareCandidates.some(post => post.revision === revision))) {
-        if (!data.images.length && /^https:\/\//.test(tile.preview)) {
-          data.images.push({ url: tile.preview });
-          data.warnings.push('Used the grid cover because the post media was unavailable.');
-        }
-        if (data.images.length > photoBudget) data.warnings.push(`Only the first ${photoBudget} photos were included.`);
-        for (const [j, photo] of data.images.slice(0, photoBudget).entries()) {
-          stillHere();
-          try {
-            const raw = await message({ type: 'FETCH_IMAGE', url: photo.url });
-            stillHere();
-            const compressed = await compressImage(raw.dataUrl);
-            originalBytes += raw.originalBytes;
-            compressedBytes += Math.round(compressed.length * .75);
-            images.push(compressed);
-            photosCollected++;
-          } catch (e) { stillHere(); data.warnings.push(`Photo ${j + 1}: ${e.message}`); }
-        }
-        if (!finding && (images.length || (data.caption && data.captionSource === 'post heading'))) pending.push(i);
-      }
+      const entry = {
+        ...(highlight ? {
+          sourceType: itemSourceType,
+          highlightTitle: tile.title,
+          ...(data.slideCount ? { slideCount: data.slideCount } : {}),
+          ...(data.firstSlideKey ? { firstSlideKey: data.firstSlideKey } : {}),
+        } : {}),
+        url: tile.url,
+        revision,
+        gridRevision: key,
+        caption: data.caption || '',
+        captionSource: data.captionSource || 'missing',
+        publishedAt: null,
+        publishedDate: null,
+        dateSource: 'unknown',
+        images: [],
+        warnings: [...(data.warnings || [])],
+        isVideo: Boolean(data.isVideo),
+      };
       const publication = [data, saved?.post, published].find(post => post?.publishedAt || post?.publishedDate) || data;
-      collected.push({
-        ...(highlight ? { sourceType: 'highlight', highlightTitle: tile.title } : {}),
-        url: tile.url, revision: finding || (images.length > 0 && images.length === Math.min(photoBudget, data.images.length)) ? revision : null,
-        gridRevision: key, caption: data.caption, captionSource: data.captionSource,
-        publishedAt: publication.publishedAt || null, publishedDate: publication.publishedDate || null,
-        dateSource: publication.dateSource || (publication === published ? 'shared post' : 'unknown'), images, warnings: data.warnings, isVideo: data.isVideo,
-      });
+      entry.publishedAt = publication.publishedAt || null;
+      entry.publishedDate = publication.publishedDate || null;
+      entry.dateSource = publication.dateSource || (publication === published ? 'shared post' : 'unknown');
+      collected.push(entry);
+
+      const needsImages = !finding || (shareEnabled && finding.signal === 'supportive' && published?.revision !== revision && !shareCandidates.some(post => post.revision === revision));
+      if (needsImages) {
+        if (!data.images.length && /^https:\/\//.test(tile.preview) && photoBudget > 0) {
+          data.images.push({ url: tile.preview });
+          entry.warnings.push('Used the grid cover because the post media was unavailable.');
+        }
+        if (data.images.length > photoBudget) entry.warnings.push(`Only the first ${photoBudget} photos were included.`);
+        const queuedPhotos = data.images.slice(0, photoBudget);
+        photosReserved += queuedPhotos.length;
+        imageTasks.push((async () => {
+          const batch = await fetchPostImages(queuedPhotos, highlight, stillHere);
+          entry.images = batch.images;
+          entry.warnings.push(...batch.warnings);
+          originalBytes += batch.originalBytes;
+          compressedBytes += batch.compressedBytes;
+          photosCollected += batch.images.length;
+          const uploadedRevision = batch.images.length > 0 && batch.images.length < queuedPhotos.length
+            ? await postRevision({ ...data, images: queuedPhotos.slice(0, batch.images.length) })
+            : revision;
+          entry.revision = finding || batch.images.length > 0 || (entry.caption && ['post heading', 'highlight viewer', 'story viewer'].includes(entry.captionSource))
+            ? uploadedRevision
+            : null;
+          if (!finding && (entry.images.length || (entry.caption && ['post heading', 'highlight viewer', 'story viewer'].includes(entry.captionSource)))) {
+            pending.push(i);
+          }
+        })());
+      } else {
+        entry.revision = finding ? revision : null;
+      }
     }
+    await Promise.all(imageTasks);
+    pending.sort((a, b) => a - b);
     stillHere();
     if (!pending.length && !reused) throw new Error(highlight ? 'No readable images found in these Highlights.' : 'No photos or captions could be read. Check Instagram permissions.');
     let response;
@@ -423,6 +554,7 @@ async function analyze(highlight = false) {
       else showError(e, highlight);
     }
   } finally {
+    if (sessionId) message({ type: 'END_COLLECT_SESSION', sessionId }).catch(() => {});
     cancelWait = null;
     busy = false;
     if (scanContext !== context && host) render();
@@ -470,7 +602,9 @@ function showResults(data) {
   for (const button of shadow.querySelectorAll('.plan-nudge')) {
     button.addEventListener('click', () => message({ type: 'OPEN_JOURNAL', view: 'plans', idea: button.dataset.idea || '' }).catch(showError));
   }
-  shadow.getElementById('again')?.addEventListener('click', () => analyze(highlight));
+  shadow.getElementById('again')?.addEventListener('click', () => analyze(highlight, {
+    includeStories: Boolean(data.posts?.some(post => post.sourceType === 'story')),
+  }));
   shadow.getElementById('back-to-scan')?.addEventListener('click', backToScanOptions);
   shadow.getElementById('review-share')?.addEventListener('click', reviewShare);
 }

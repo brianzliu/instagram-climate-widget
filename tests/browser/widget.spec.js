@@ -391,7 +391,7 @@ test('Scan highlights uses visible profile links, sends capped images, and saves
     sent: requests.find(request => request.type === 'START_ANALYSIS').posts,
     saved: requests.find(request => request.type === 'SAVE_PROFILE').profile,
   }));
-  expect(result.collected).toEqual([{ type: 'COLLECT_HIGHLIGHT', url: 'https://www.instagram.com/stories/highlights/123/', maxPhotos: 5 }]);
+  expect(result.collected[0]).toMatchObject({ type: 'COLLECT_HIGHLIGHT', url: 'https://www.instagram.com/stories/highlights/123/', maxPhotos: 5, title: 'Outdoors' });
   expect(result.sent[0].images[0]).toMatch(/^data:image\/jpeg;base64,/);
   expect(result.saved.posts[0]).toMatchObject({ sourceType: 'highlight', highlightTitle: 'Outdoors', publishedDate: null });
   expect(result.saved.posts[0]).not.toHaveProperty('images');
@@ -434,4 +434,61 @@ test('progress view updates in place and supports canceling while polling analys
   expect(await spinner.evaluate(el => el.__preserved)).toBe(true);
   await stopButton.click();
   await expect(widget.getByRole('button', { name: 'Scan posts' })).toBeVisible();
+});
+
+test('Highlight reader handles View story gates, extracts dates/stickers/links, and strided-samples long stories', async ({ page }) => {
+  const imageURL = 'https://img.cdninstagram.com/';
+  const viewer = `<html><body><main>
+    <div style="position:fixed;left:calc(50% - 140px);top:40px;width:280px;height:520px">
+      <div id="bars" style="display:flex;gap:2px;height:3px;width:260px">${Array.from({ length: 8 }, () => '<div style="flex:1;height:2px"></div>').join('')}</div>
+      <div id="gate"><button type="button">View story</button></div>
+      <div id="slide" style="display:none">
+        <time id="ts" datetime="2026-11-10T14:00:00Z">Nov 10</time>
+        <img id="photo" src="${imageURL}s0.jpg" alt="Zero waste refill shop" style="width:280px;height:460px" />
+        <span id="sticker">Brought jars for bulk oats</span>
+        <a id="link" href="https://l.instagram.com/?u=https%3A%2F%2Frefill.example.org%2Fguide">Guide</a>
+      </div>
+    </div>
+    <button id="next" aria-label="Next story" style="position:fixed;right:20px;top:250px">Next</button>
+  </main><script>
+    let idx = 0;
+    document.querySelector('#gate button').onclick = () => {
+      document.getElementById('gate').remove();
+      document.getElementById('slide').style.display = 'block';
+    };
+    document.getElementById('next').onclick = () => {
+      idx++;
+      if (idx >= 8) { history.pushState({}, '', '/stories/highlights/999/'); return; }
+      document.getElementById('photo').src = '${imageURL}s' + idx + '.jpg';
+      document.getElementById('photo').alt = 'Slide ' + idx;
+      document.getElementById('sticker').textContent = idx === 7 ? 'Composted scraps at home' : 'Slide note ' + idx;
+      document.getElementById('ts').setAttribute('datetime', idx === 7 ? '2026-11-12T18:00:00Z' : '2026-11-10T14:00:00Z');
+    };
+  </script></body></html>`;
+  await page.route('https://www.instagram.com/**', route => route.fulfill({ contentType: 'text/html', body: viewer }));
+  await page.route('https://img.cdninstagram.com/**', route => route.fulfill({ contentType: 'image/png', body: Buffer.from(IMAGE.split(',')[1], 'base64') }));
+  await page.goto('https://www.instagram.com/stories/highlights/123/');
+  const result = await page.evaluate(readHighlightPage, { id: '123', maxPhotos: 3, title: 'Zero Waste' });
+  expect(result.images).toHaveLength(3);
+  expect(result.images[0].url).toBe(`${imageURL}s0.jpg`);
+  expect(result.images[2].url).toBe(`${imageURL}s7.jpg`);
+  expect(result.publishedAt).toBe('2026-11-12T18:00:00.000Z');
+  expect(result.dateSource).toBe('highlight slide time');
+  expect(result.slideCount).toBe(8);
+  expect(result.caption).toContain('Highlight: Zero Waste');
+  expect(result.caption).toContain('Brought jars for bulk oats');
+  expect(result.caption).toContain('Composted scraps at home');
+  expect(result.caption).toContain('refill.example.org');
+
+  // Slide 1 early-exit cache check returns immediately when segment count and first slide match.
+  await page.goto('https://www.instagram.com/stories/highlights/123/');
+  await page.click('#gate button');
+  const cached = await page.evaluate(readHighlightPage, {
+    id: '123',
+    maxPhotos: 3,
+    expectedSlideCount: result.slideCount,
+    expectedFirstSlideKey: result.firstSlideKey,
+  });
+  expect(cached.cachedMatch).toBe(true);
+  expect(cached.images).toEqual([]);
 });
