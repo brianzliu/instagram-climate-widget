@@ -48,7 +48,29 @@
 
 .overview-stats .overview-peer-link {
   align-self: flex-start;
+  margin-top: auto;
   font-weight: 500;
+}
+
+.overview-quick-log {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.overview-quick-chip {
+  padding: 5px 10px;
+  border: 1px solid #b8cc95;
+  border-radius: 999px;
+  background: #fffefa;
+  color: var(--green);
+  font-size: .825rem;
+  font-weight: 550;
+}
+
+.overview-quick-chip:hover:not(:disabled) {
+  background: var(--accent);
 }
 
 .overview-feature-row {
@@ -89,6 +111,12 @@
   margin: 9px 0 5px;
   font-size: 1.5rem;
   line-height: 1.1;
+}
+
+.overview-recap-teaser {
+  margin-bottom: 6px;
+  color: #5d5174;
+  font-size: .875rem;
 }
 
 .overview-chart .bar-track {
@@ -180,12 +208,19 @@
   font-size: 1rem;
 }
 
-.recap-fictional {
+.recap-fictional,
+.recap-preview-pill {
   padding: 1px 7px;
   background: var(--recap-yellow);
   color: var(--recap-dark);
   border-radius: 6px;
   font-size: .875rem;
+}
+
+.recap-preview-pill {
+  background: #3b5845;
+  border: 1px solid #8eb696;
+  color: var(--recap-lavender);
 }
 
 .recap-ticket-count {
@@ -349,10 +384,65 @@ button.recap-day:hover {
   font-size: 1rem;
 }
 
+.recap-stub-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-left: auto;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .overview-recap-link {
+    transition: transform 180ms ease, box-shadow 180ms ease;
+  }
+
+  .overview-recap-link:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px #61547a1f;
+  }
+
+  .overview-quick-chip {
+    transition: background-color 140ms ease, transform 140ms ease;
+  }
+
+  .overview-quick-chip:active:not(:disabled) {
+    transform: scale(.97);
+  }
+
+  .overview-chart .stack {
+    animation-delay: calc(var(--i, 0) * 20ms);
+  }
+
+  .chart-detail {
+    animation: chart-detail-in 150ms ease-out;
+  }
+
+  button.recap-day[data-activity] {
+    animation: day-bloom 260ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--day-idx, 0) * 14ms) both;
+    transition: transform 140ms ease, filter 140ms ease, box-shadow 140ms ease;
+  }
+
+  button.recap-day:hover {
+    transform: translateY(-1px) scale(1.04);
+  }
+
+  button.recap-day:active {
+    transform: scale(.96);
+  }
+
   .recap-day-details {
     animation: recap-detail-in 140ms ease-out;
   }
+}
+
+@keyframes chart-detail-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes day-bloom {
+  from { opacity: 0; transform: scale(.86); }
+  to { opacity: 1; transform: scale(1); }
 }
 
 @keyframes recap-detail-in {
@@ -389,8 +479,17 @@ button.recap-day:hover {
     margin: 0 auto 0 0;
   }
 
+  .overview-recap-teaser {
+    width: 100%;
+    margin: 0;
+  }
+
   .recap-ticket-stub {
     align-items: start;
     flex-direction: column;
+  }
+
+  .recap-stub-actions {
+    margin-left: 0;
   }
 }

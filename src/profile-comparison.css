@@ -62,6 +62,7 @@
 .profile-reactions button[aria-pressed="true"] svg { fill: color-mix(in srgb, currentColor 24%, transparent); }
 
 @media (prefers-reduced-motion: no-preference) {
+  .profile-finding-track i { transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1); }
   .profile-reactions button { transition: background-color .16s, border-color .16s; }
   .profile-reactions button[aria-pressed="true"] svg { animation: profile-reaction-pop .24s ease-out; }
 }
@@ -70,8 +71,11 @@
   45% { transform: scale(1.25) rotate(-8deg); }
 }
 
-.profile-comparison-empty { display: grid; justify-items: center; text-align: center; gap: 16px; padding: 46px 16px; border: 1px dashed var(--line); border-radius: 20px; }
+.profile-plan-prompt { padding: 12px clamp(12px, 3vw, 26px); border-top: 1px solid var(--line); background: #fff9df; }
+.profile-comparison-empty { display: grid; justify-items: center; text-align: center; gap: 14px; padding: 46px 16px; border: 1px dashed var(--line); border-radius: 20px; }
 .profile-comparison-empty h2 { font-size: 1.35rem; }
+.profile-comparison-tip { max-width: 42ch; color: var(--muted); font-size: .95rem; }
+.profile-comparison-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 
 @media (max-width: 500px) {
   .profile-comparison-table { font-size: .875rem; }
