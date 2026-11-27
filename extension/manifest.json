@@ -16,15 +16,14 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_icon": { "48": "icons/icon48.png", "128": "icons/icon128.png" },
+    "default_icon": { "192": "touch-grass-logo.png" },
     "default_title": "Open Touch Grass"
   },
   "background": {
     "service_worker": "background.js"
   },
   "icons": {
-    "48": "icons/icon48.png",
-    "128": "icons/icon128.png"
+    "192": "touch-grass-logo.png"
   },
   "content_scripts": [
     {

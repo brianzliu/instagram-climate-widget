@@ -41,7 +41,7 @@ test('real Chromium extension stores and displays a profile photo under a restri
     await expect(page.getByText('Backend online. Set OPENROUTER_API_KEY in .env.', { exact: true })).toBeVisible();
 
     const avatarUrl = 'https://media.cdninstagram.com/fictional-avatar.png';
-    const png = await readFile('assets/icons/icon128.png');
+    const png = await readFile('public/touch-grass-logo.png');
     await context.route(avatarUrl, route => route.fulfill({ contentType: 'image/png', body: png }));
     await context.route('https://www.instagram.com/**', route => route.fulfill({
       contentType: 'text/html',

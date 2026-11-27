@@ -7,7 +7,6 @@ for (const target of ['chromium', 'firefox']) {
   await mkdir(outdir, { recursive: true });
   await cp('dist/app', outdir, { recursive: true });
   await cp('extension/popup.html', `${outdir}/popup.html`);
-  await cp('assets/icons', `${outdir}/icons`, { recursive: true });
   const manifest = structuredClone(base);
   if (target === 'firefox') {
     manifest.background = { scripts: ['background.js'] };
