@@ -74,7 +74,7 @@ Validated on November 10, 2026.
 - First-10-post collection from synthetic Instagram-shaped pages, caption extraction, carousel advancement, image compression, evidence display, profile navigation, and missing-configuration errors.
 - Persistent action logging in both a regular browser preview and real extension storage.
 - Timeline search, date controls, period charts, recap download, journal navigation, and mobile layout.
-- The packaged Chromium extension's popup, background worker, dashboard, and local backend connection under its content security policy.
+- The packaged Chromium extension's popup, background worker, dashboard, and local backend connection. A fixture that blocks data images on the profile page verifies that the background can still save a local JPEG for the journal.
 
 ## Validation still needed
 
@@ -85,7 +85,7 @@ No live Instagram account was accessed, and no paid OpenRouter request was made.
 3. Analyze a profile with at least ten posts, including a carousel, then compare every reported caption and photo count to the original posts.
 4. Verify the actual selected OpenRouter model accepts the images and structured schema. Review its output against the original posts.
 5. Test a private/unavailable profile, a video post, and a non-English carousel. Confirm missing access remains visible as a collection warning.
-6. Save the result, revisit the profile, and verify the cached timestamp and private journal entry.
+6. Open **Saved to journal** and verify the photo matches the Instagram profile. Reload the journal to confirm the photo is stored locally, then revisit the profile and verify its cached timestamp. Scans use the image shown on the profile page. If it cannot be downloaded or decoded, the journal keeps the last saved photo or shows initials. Rescan older entries to add their photos.
 
 These checks establish product behavior. They do not establish model accuracy, environmental impact, or a causal change in participant motivation.
 

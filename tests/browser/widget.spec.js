@@ -53,6 +53,7 @@ test('profile widget scans and saves posts, showing only dated actions', async (
   expect(await page.evaluate(()=>saved[0].posts.every(p=>p.publishedAt==='2024-02-29T18:00:00Z'))).toBe(true);
   expect(await page.evaluate(()=>saved[0].posts.every(p=>!p.images))).toBe(true);
   expect(await page.evaluate(() => saved[0].avatar)).toMatch(/^data:image\/jpeg;base64,/);
+  expect(await page.evaluate(() => JSON.stringify(sentPosts).includes(avatar))).toBe(false);
   await expect(page.locator('touch-grass-scanned')).toHaveCount(10);
   const secondTile = page.locator('a[href="/p/post1/"]');
   await secondTile.evaluate(tile => tile.querySelector('touch-grass-scanned').remove());
