@@ -1,4 +1,4 @@
-import { dateKey } from './domain.js';
+import { CATEGORIES, classifyCaption, dateKey } from './domain.js';
 import { journalObservations, observationDate } from './journal-observations.js';
 
 export const PROFILE_SIGNALS = [
@@ -63,4 +63,42 @@ export function getProfileComparisons(journal, range) {
     datedCount: dates.size,
     streak: longestDayStreak([...dates]),
   }));
+}
+
+/** Builds a chronological feed of positive scanned posts across profiles. */
+export function communityFeedPosts(journal) {
+  if (!journal) return [];
+  const avatars = new Map();
+  for (const profile of journal.observations || []) {
+    const handle = normalizeInstagramHandle(profile.username);
+    if (handle && profile.avatar && !avatars.has(handle)) avatars.set(handle, profile.avatar);
+  }
+  const loggedIds = new Set((journal.actions || []).map(action => action?.sourcePostId).filter(Boolean));
+  return journalObservations(journal)
+    .filter(post => !post.stale && post.finding?.signal === 'supportive')
+    .map(post => {
+      const username = normalizeInstagramHandle(post.username);
+      const summary = post.finding?.observation?.trim() || post.caption?.trim() || '';
+      if (!username || !summary) return null;
+      const inferredCategory = post.finding?.category && CATEGORIES[post.finding.category]
+        ? post.finding.category
+        : classifyCaption(`${summary} ${post.caption || ''}`)[0]?.category || null;
+      return {
+        id: post.id,
+        post,
+        username,
+        avatar: avatars.get(username) || null,
+        date: post.date,
+        url: post.url || '',
+        sourceType: post.sourceType || 'post',
+        highlightTitle: post.highlightTitle || '',
+        summary,
+        caption: post.caption?.trim() || '',
+        category: inferredCategory && CATEGORIES[inferredCategory]
+          ? { id: inferredCategory, ...CATEGORIES[inferredCategory] }
+          : null,
+        logged: loggedIds.has(post.id),
+      };
+    })
+    .filter(Boolean);
 }

@@ -56,3 +56,46 @@ test('handles, scanned profiles and reactions work together in Community', async
   await expect(table.getByRole('columnheader', { name: /@outside_ig/ })).toHaveCount(0);
   await expect(page.getByRole('combobox', { name: 'Compare with' })).toHaveValue('another');
 });
+
+test('Community feed displays filterable profile moments and triggers reactions', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    localStorage.setItem('touch-grass:instagram-handle', JSON.stringify('realmaleepicface'));
+    localStorage.setItem('evergreen:personal:v1', JSON.stringify({
+      version: 1,
+      actions: [],
+      observations: [{ username: 'bri_woodd', posts: [] }, { username: 'realmaleepicface', posts: [] }],
+      observedPosts: [
+        {
+          id: 'instagram:p1',
+          username: 'realmaleepicface',
+          url: 'https://www.instagram.com/p/p1/',
+          caption: 'Took the bus to class.',
+          publishedDate: '2026-11-11',
+          finding: { signal: 'supportive', category: 'transport', observation: 'Took the campus bus today.' },
+        },
+        {
+          id: 'instagram:p2',
+          username: 'bri_woodd',
+          url: 'https://www.instagram.com/p/p2/',
+          caption: 'Homemade veggie dinner.',
+          publishedDate: '2026-11-12',
+          finding: { signal: 'supportive', category: 'food', observation: 'Cooked a plant-based dinner.' },
+        },
+      ],
+      responses: [],
+    }));
+  });
+
+  await page.goto('http://127.0.0.1:5173/#community');
+  await expect(page.getByRole('heading', { name: 'Community feed' })).toBeVisible();
+  await expect(page.locator('.community-feed-card')).toHaveCount(2);
+
+  await page.getByRole('button', { name: '@bri_woodd', exact: true }).click();
+  await expect(page.locator('.community-feed-card')).toHaveCount(1);
+  await expect(page.locator('.community-feed-card')).toContainText('Cooked a plant-based dinner.');
+
+  await page.getByRole('button', { name: 'Cheer @bri_woodd' }).click();
+  await expect(page.getByRole('button', { name: 'Cheer @bri_woodd' })).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

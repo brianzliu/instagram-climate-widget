@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blankJournal } from '../src/domain.js';
 import { editJournal } from '../src/journal-mutations.js';
-import { getProfileComparisons, longestDayStreak } from '../src/profile-comparison.js';
+import { communityFeedPosts, getProfileComparisons, longestDayStreak } from '../src/profile-comparison.js';
 
 function scannedProfile(username, posts) {
   return {
@@ -53,4 +53,45 @@ test('profile reactions toggle independently and are removed with their profile'
   const removed = editJournal(reacted, { type: 'removeProfile', username: 'reader' });
   assert.deepEqual(removed.profileReactions, { another: ['inspired'] });
   assert.deepEqual(removed.observations.map(profile => profile.username), ['another']);
+});
+
+test('communityFeedPosts builds a sorted feed with category badges and logged status', () => {
+  const journal = {
+    ...blankJournal(),
+    actions: [{ id: 'a1', kind: 'bus', date: '2026-11-12', sourcePostId: 'instagram:mine-1' }],
+    observedPosts: [
+      {
+        id: 'instagram:mine-1',
+        username: 'RealMaleEpicFace',
+        url: 'https://www.instagram.com/p/mine-1/',
+        caption: 'Took the bus to campus.',
+        publishedDate: '2026-11-10',
+        finding: { signal: 'supportive', observation: 'Took the bus to campus.' },
+      },
+      {
+        id: 'instagram:peer-1',
+        username: 'bri_woodd',
+        url: 'https://www.instagram.com/p/peer-1/',
+        caption: 'Vegan lunch bowl',
+        publishedDate: '2026-11-12',
+        finding: { signal: 'supportive', observation: 'Made a vegan lunch bowl.' },
+      },
+      {
+        id: 'instagram:stale-1',
+        username: 'bri_woodd',
+        stale: true,
+        publishedDate: '2026-11-15',
+        finding: { signal: 'supportive', observation: 'Old finding.' },
+      },
+    ],
+  };
+
+  const feed = communityFeedPosts(journal);
+  assert.equal(feed.length, 2);
+  assert.equal(feed[0].id, 'instagram:peer-1');
+  assert.equal(feed[0].category.short, 'Food');
+  assert.equal(feed[0].logged, false);
+  assert.equal(feed[1].id, 'instagram:mine-1');
+  assert.equal(feed[1].category.short, 'Transport');
+  assert.equal(feed[1].logged, true);
 });
