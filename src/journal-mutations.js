@@ -1,4 +1,4 @@
-import { blankJournal, dateKey } from './domain.js';
+import { blankJournal, createAction, dateKey } from './domain.js';
 import { comparisonDetails } from './climate-facts.js';
 import { isCompressedPhoto, photoLimit } from './action-photos.js';
 import { GALLERY_LIMIT } from './gallery-analysis.js';
@@ -62,6 +62,34 @@ export function editJournal(journal, edit) {
       throw new Error('This post already has an action in your journal.');
     }
     return { ...journal, actions: [...journal.actions, action] };
+  }
+  if (edit.type === 'updateAction') {
+    const existing = journal.actions.find(action => action.id === edit.id);
+    if (!existing) throw new Error('This action is no longer in your journal.');
+    let photos;
+    if (edit.photos !== undefined) {
+      if (edit.photos !== null && (!Array.isArray(edit.photos) || edit.photos.length > photoLimit || !edit.photos.every(isCompressedPhoto))) {
+        throw new Error('Choose valid photos for your journal.');
+      }
+      photos = edit.photos?.length ? edit.photos : undefined;
+    } else if (existing.photos?.length) {
+      photos = existing.photos;
+    }
+    const updated = {
+      ...createAction({
+        kind: edit.kind,
+        title: edit.title,
+        date: edit.date,
+        note: typeof edit.note === 'string' ? edit.note : '',
+        source: existing.source,
+        sourcePostId: existing.sourcePostId,
+        comparisonTopic: edit.comparisonTopic,
+        tripMiles: edit.tripMiles,
+      }),
+      id: existing.id,
+      ...(photos ? { photos } : {}),
+    };
+    return { ...journal, actions: journal.actions.map(action => (action.id === edit.id ? updated : action)) };
   }
   if (edit.type === 'addGalleryActions') {
     const { actions } = edit;

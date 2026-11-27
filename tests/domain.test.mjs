@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blankJournal, chartBuckets, classifyCaption, createAction, dateKey, demoJournal, inRange, monthRange, periodRange, stats } from '../src/domain.js';
+import { editJournal } from '../src/journal-mutations.js';
 
 test('ranges cross year and leap-day boundaries without dropping dates', () => {
   assert.deepEqual(periodRange(new Date(2024, 1, 29), 'day'), { start: '2024-02-29', end: '2024-03-01' });
@@ -29,4 +30,71 @@ test('ambiguous or negated caption matches require context', () => {
   assert.equal(classifyCaption("I didn't take the bus")[0].confidence, 'Needs context');
   assert.equal(classifyCaption('Would you try a vegan meal?')[0].confidence, 'Needs context');
   assert.deepEqual(classifyCaption('My favorite blue sky'), []);
+});
+test('updateAction validates fields and preserves id, source, and sourcePostId', () => {
+  const original = createAction({
+    kind: 'bus',
+    date: '2026-01-10',
+    note: 'Morning commute',
+    source: 'instagram',
+    sourcePostId: 'instagram:abc123',
+    tripMiles: 2.5,
+  });
+  const photo = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  const journal = editJournal(blankJournal(), { type: 'addAction', action: { ...original, photos: [photo] } });
+
+  const updatedJournal = editJournal(journal, {
+    type: 'updateAction',
+    id: original.id,
+    kind: 'custom',
+    title: '  Bike-share across town  ',
+    date: '2026-01-11',
+    note: '  Sunny afternoon  ',
+    comparisonTopic: 'travel',
+    tripMiles: 4.2,
+  });
+  assert.equal(updatedJournal.actions.length, 1);
+  const updated = updatedJournal.actions[0];
+  assert.equal(updated.id, original.id);
+  assert.equal(updated.source, 'instagram');
+  assert.equal(updated.sourcePostId, 'instagram:abc123');
+  assert.equal(updated.kind, 'custom');
+  assert.equal(updated.title, 'Bike-share across town');
+  assert.equal(updated.date, '2026-01-11');
+  assert.equal(updated.note, 'Sunny afternoon');
+  assert.equal(updated.comparisonTopic, 'travel');
+  assert.equal(updated.tripMiles, 4.2);
+  assert.deepEqual(updated.photos, [photo]);
+
+  const clearedPhotos = editJournal(updatedJournal, {
+    type: 'updateAction',
+    id: original.id,
+    kind: 'bike',
+    date: '2026-01-11',
+    note: '',
+    photos: [],
+  });
+  assert.equal(clearedPhotos.actions[0].photos, undefined);
+  assert.equal(clearedPhotos.actions[0].title, 'Rode my bike');
+
+  assert.throws(
+    () => editJournal(journal, { type: 'updateAction', id: 'missing-id', kind: 'bus', date: '2026-01-10' }),
+    /no longer in your journal/
+  );
+  assert.throws(
+    () => editJournal(journal, { type: 'updateAction', id: original.id, kind: 'bus', date: '2099-01-01' }),
+    /valid date/
+  );
+  assert.throws(
+    () => editJournal(journal, { type: 'updateAction', id: original.id, kind: 'bus', date: '2026-01-10', tripMiles: 0 }),
+    /above 0/
+  );
+  assert.throws(
+    () => editJournal(journal, { type: 'updateAction', id: original.id, kind: 'bus', date: '2026-01-10', tripMiles: 26000 }),
+    /25,000 miles/
+  );
+  assert.throws(
+    () => editJournal(journal, { type: 'updateAction', id: original.id, kind: 'bus', date: '2026-01-10', photos: ['not-a-jpeg'] }),
+    /valid photos/
+  );
 });

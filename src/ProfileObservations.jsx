@@ -1,12 +1,12 @@
-import React from 'react';
-import { ExternalLink, Instagram } from 'lucide-react';
+import React, { useState } from 'react';
+import { ChevronDown, ChevronUp, ExternalLink, Instagram } from 'lucide-react';
 import { normalizeInstagramHandle } from './profile-comparison.js';
 import ProfileAvatar from './ProfileAvatar.jsx';
 
 const formatDate = date => new Date(`${date}T12:00:00`)
   .toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
-function Observation({ post }) {
+function Observation({ post, logged, onAddAction }) {
   const summary = post.finding?.observation?.trim();
   const caption = post.caption?.trim();
   const evidence = post.finding?.evidence?.trim();
@@ -26,11 +26,39 @@ function Observation({ post }) {
       {showEvidence && <div><dt>Evidence</dt><dd>{evidence}</dd></div>}
     </dl>}
     {!summary && !caption && !showEvidence && <p className="observation-status">No details captured.</p>}
+    {onAddAction && (
+      <div style={{ marginTop: 10 }}>
+        {logged
+          ? <span className="observation-logged muted" style={{ fontSize: '.875rem' }}>In your journal</span>
+          : <button type="button" className="text-button observation-log-btn" onClick={() => onAddAction(post)}>Add to journal…</button>}
+      </div>
+    )}
   </li>;
 }
 
-export default function ProfileObservations({ posts, profiles }) {
-  if (!posts.length) return <div className="empty"><Instagram size={28} /><h3>No Instagram observations here yet.</h3></div>;
+export default function ProfileObservations({
+  posts,
+  profiles,
+  handle,
+  journalActions = [],
+  onAddAction,
+  onCompare,
+  onDeleteProfile,
+  hasFilter = false,
+  onClearFilter,
+}) {
+  const [collapsed, setCollapsed] = useState(() => new Set());
+  const normalizedHandle = normalizeInstagramHandle(handle);
+
+  if (!posts.length) {
+    return <div className="empty">
+      <Instagram size={28} />
+      <h3>{hasFilter ? 'No observations match your filters.' : 'No Instagram observations here yet.'}</h3>
+      {hasFilter && onClearFilter && (
+        <button type="button" className="button secondary" style={{ marginTop: 14 }} onClick={onClearFilter}>Clear filters</button>
+      )}
+    </div>;
+  }
 
   const avatars = new Map(profiles.map(profile => [normalizeInstagramHandle(profile.username), profile.avatar]));
   const groups = new Map();
@@ -40,13 +68,44 @@ export default function ProfileObservations({ posts, profiles }) {
     groups.get(username).push(post);
   }
 
-  return <div className="observation-list">{[...groups].map(([username, entries]) =>
-    <section className="observation-profile" key={username}>
-      <header className="observation-heading">
+  const loggedPostIds = new Set(journalActions.map(action => action.sourcePostId).filter(Boolean));
+  const toggleProfile = username => setCollapsed(current => {
+    const next = new Set(current);
+    if (next.has(username)) next.delete(username);
+    else next.add(username);
+    return next;
+  });
+
+  return <div className="observation-list">{[...groups].map(([username, entries]) => {
+    const isCollapsed = collapsed.has(username);
+    const isMine = Boolean(normalizedHandle && username === normalizedHandle);
+    return <section className="observation-profile" key={username}>
+      <header className="observation-heading" style={{ flexWrap: 'wrap' }}>
         <ProfileAvatar username={username} avatar={avatars.get(username)} />
-        <h3>{username ? <a href={`https://www.instagram.com/${username}/`} target="_blank" rel="noreferrer">@{username}<ExternalLink size={14} /></a> : 'Instagram profile'}</h3>
+        <div>
+          <h3>{username ? <a href={`https://www.instagram.com/${username}/`} target="_blank" rel="noreferrer">@{username}<ExternalLink size={14} /></a> : 'Instagram profile'}</h3>
+          <span className="muted" style={{ fontSize: '.875rem' }}>
+            {entries.length} {entries.length === 1 ? 'entry' : 'entries'}
+            {isMine ? ' · Your profile' : ''}
+          </span>
+        </div>
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          {username && onCompare && (
+            <button type="button" className="text-button" onClick={() => onCompare(username)}>Compare</button>
+          )}
+          {username && onDeleteProfile && (
+            <button type="button" className="text-button" onClick={() => onDeleteProfile(username)}>Delete scan</button>
+          )}
+          <button type="button" className="icon-button" aria-expanded={!isCollapsed}
+            aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} observations for ${username ? `@${username}` : 'profile'}`}
+            onClick={() => toggleProfile(username)}>
+            {isCollapsed ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+          </button>
+        </div>
       </header>
-      <ul>{entries.map(post => <Observation post={post} key={post.id} />)}</ul>
-    </section>
-  )}</div>;
+      {!isCollapsed && <ul>{entries.map(post => (
+        <Observation key={post.id} post={post} logged={loggedPostIds.has(post.id)} onAddAction={onAddAction} />
+      ))}</ul>}
+    </section>;
+  })}</div>;
 }
