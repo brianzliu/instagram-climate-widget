@@ -100,7 +100,8 @@ export function profileFromDocument(doc, pathname) {
   const main = doc.querySelector('main');
   if (!main) return null;
   const header = main.querySelector('header') || [...main.querySelectorAll('section')].find(el => el.querySelector('h1, h2') && el.querySelector('img'));
-  const photo = [...main.querySelectorAll('img')].find(img => /profile picture|foto del perfil|photo de profil|profilbild|foto do perfil|프로필|プロフィール|头像|大頭/i.test(img.alt || '')) || header?.querySelector('img');
+  const pictures = [...main.querySelectorAll('img')].filter(img => /profile picture|foto del perfil|photo de profil|profilbild|foto do perfil|프로필|プロフィール|头像|大頭/i.test(img.alt || ''));
+  const photo = pictures.find(img => header?.contains(img)) || header?.querySelector('img') || pictures[0];
   if (!photo) return null;
   return { username: match[1], header, photo };
 }

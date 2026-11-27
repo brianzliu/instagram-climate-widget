@@ -17,18 +17,21 @@ test('profile widget scans and saves posts, showing only dated actions', async (
   await page.goto('https://www.instagram.com/sample/');
   const answer = analysis();
   answer.posts[1] = { index: 2, observation: 'Try taking bulky waste to a collection site.', evidence: 'The post describes dumping waste outside.', confidence: 'high', signal: 'higherImpact' };
-  await page.evaluate(({image, answer}) => {
+  await page.evaluate(({image, answer, avatarUrl}) => {
     window.requests=[];window.saved=[];window.edited=false;
     window.chrome={runtime:{sendMessage:async data=>{window.requests.push(data.type);
       if(data.type==='OPEN_JOURNAL') { window.journalView = data.view || 'journal'; return {ok:true}; }
       if(data.type==='HEALTH') return {configured:true,model:'test/vision',analysisPolicyVersion:window.analysisPolicyVersion};
       if(data.type==='COLLECT_POST') return {caption:window.edited && data.url.endsWith('/post0/') ? 'Traded leftovers after a hike.' : 'A vegan lunch.',captionSource:'post heading',publishedAt:'2024-02-29T18:00:00Z',dateSource:'post permalink time',images:[{url:'https://media.cdninstagram.com/photo.jpg'}],warnings:[],isVideo:false};
+      if(data.type==='CAPTURE_PROFILE_AVATAR' && data.url===avatarUrl) return {avatar:window.avatar};
       if(data.type==='FETCH_IMAGE') return {dataUrl:image,originalBytes:100000};
       if(data.type==='START_ANALYSIS'){window.sentPosts=data.posts;return {id:'11111111-1111-4111-8111-111111111111'};}
       if(data.type==='ANALYSIS_STATUS') return {state:'done',result:{analysis:{...answer,posts:answer.posts.slice(0,window.sentPosts.length)},model:'test/vision',analysisPolicyVersion:window.analysisPolicyVersion}};
       if(data.type==='SAVE_PROFILE'){window.saved.push(data.profile);return {ok:true};}
       return {ok:true};}},storage:{local:{get:async()=>({})}}};
-  }, {image:IMAGE,answer});
+    const canvas = document.createElement('canvas');
+    window.avatar = canvas.toDataURL('image/jpeg');
+  }, {image:IMAGE,answer,avatarUrl});
   await page.addScriptTag({content:await readFile('dist/chromium/content.js','utf8')});
   const widget=page.locator('evergreen-profile-widget');
   await expect(widget.getByRole('button',{name:'Scan posts'})).toBeVisible();

@@ -6,7 +6,6 @@ import { gridRevision, matchesGridRevision, postRevision } from '../src/post-rev
 import styles from './widget.css';
 import grassLogo from '../assets/icons/widget-mascot.png';
 import { MAX_ANALYSIS_PHOTOS, MAX_PHOTOS_PER_POST, MAX_PROFILE_POSTS } from '../src/analysis-limits.js';
-import { isProfileAvatar } from '../src/journal-observations.js';
 
 const api = globalThis.browser || chrome;
 let host, shadow, profile, currentUsername, busy = false, canceled = false, result = null, collapsed = false;
@@ -152,15 +151,16 @@ function showError(error, highlight = false) {
 }
 
 async function captureProfileAvatar(photo) {
-  try {
-    const url = new URL(photo.currentSrc || photo.src);
-    if (url.protocol !== 'https:' || !/(^|\.)(cdninstagram\.com|fbcdn\.net)$/.test(url.hostname)) return null;
-    const { dataUrl } = await message({ type: 'FETCH_IMAGE', url: url.href });
-    const avatar = await compressImage(dataUrl, { edge: 128, quality: 0.72 });
-    return isProfileAvatar(avatar) ? avatar : null;
-  } catch {
-    return null;
+  for (const url of new Set([photo?.currentSrc, photo?.getAttribute('src')])) {
+    if (!url) continue;
+    try {
+      const { avatar } = await message({ type: 'CAPTURE_PROFILE_AVATAR', url });
+      if (avatar) return avatar;
+    } catch {
+      // Instagram may expose a second source when the selected image is unavailable.
+    }
   }
+  return null;
 }
 
 async function analyze(highlight = false) {
@@ -195,15 +195,17 @@ async function analyze(highlight = false) {
     if (!health.configured && !sharedProfile?.posts?.length && !previous?.posts?.some(post => post.revision)) {
       throw new Error('Add OPENROUTER_API_KEY to .env, then restart npm run api.');
     }
-    let posts;
+    let posts, profileAvatar;
     if (highlight) {
       posts = profileHighlights(document);
+      if (posts.length) profileAvatar = captureProfileAvatar(profileFromDocument(document, location.pathname)?.photo);
     } else {
       const profileScroll = window.scrollY;
       window.scrollTo({ top: 0, behavior: 'instant' });
       await new Promise(resolve => setTimeout(resolve, 350));
       stillHere();
       posts = gridPosts(document);
+      profileAvatar = captureProfileAvatar(profileFromDocument(document, location.pathname)?.photo);
       for (let i = 0; posts.length < MAX_PROFILE_POSTS && i < 4; i++) {
         showProgress(`Loading grid · ${posts.length} posts found…`, 0);
         window.scrollBy({ top: 700, behavior: 'instant' });
@@ -217,7 +219,6 @@ async function analyze(highlight = false) {
     if (!posts.length) throw new Error(highlight
       ? 'No accessible Highlight links found on this profile.'
       : 'No accessible posts found on this profile.');
-    const profileAvatar = captureProfileAvatar(profile.photo);
     const local = new Map(historical);
     for (const [i, post] of (previous?.posts || []).entries()) {
       local.set(post.url, { post, finding: previous.analysis.posts.find(finding => finding.index === i + 1) });

@@ -5,7 +5,7 @@ import { readPostPage } from './collector.js';
 import { MAX_PHOTOS_PER_POST } from '../src/analysis-limits.js';
 import { blankJournal, demoJournal } from '../src/domain.js';
 import { editJournal } from '../src/journal-mutations.js';
-import { mergeProfileIntoJournal } from '../src/journal-observations.js';
+import { isProfileAvatar, mergeProfileIntoJournal } from '../src/journal-observations.js';
 const api = globalThis.browser || chrome;
 const API_URL = 'http://127.0.0.1:8787';
 const captures = new Map();
@@ -62,7 +62,7 @@ async function collectPost(url, ownerId, requestedPhotos = MAX_PHOTOS_PER_POST, 
   } finally { captures.delete(ownerId); await api.tabs.remove(tab.id).catch(() => {}); }
 }
 
-async function fetchImage(url) {
+async function fetchInstagramImage(url) {
   const parsed = new URL(url);
   if (parsed.protocol !== 'https:' || !/(^|\.)(cdninstagram\.com|fbcdn\.net)$/.test(parsed.hostname)) throw new Error('Image is outside Instagram media hosts.');
   const response = await fetch(url, { credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(15000) });
@@ -74,8 +74,38 @@ async function fetchImage(url) {
   while (true) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > limit) { await reader.cancel(); throw new Error('Source image is too large to process.'); } chunks.push(value); }
   const bytes = new Uint8Array(size); let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-  let binary = ''; for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
-  return { dataUrl: `data:${type};base64,${btoa(binary)}`, originalBytes: size };
+  return new Blob([bytes], { type });
+}
+
+async function imageDataUrl(image) {
+  const bytes = new Uint8Array(await image.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  return `data:${image.type};base64,${btoa(binary)}`;
+}
+
+async function fetchImage(url) {
+  const image = await fetchInstagramImage(url);
+  return { dataUrl: await imageDataUrl(image), originalBytes: image.size };
+}
+
+async function captureProfileAvatar(url) {
+  const image = await createImageBitmap(await fetchInstagramImage(url));
+  try {
+    const scale = Math.min(1, 128 / Math.max(image.width, image.height));
+    const canvas = new OffscreenCanvas(
+      Math.max(1, Math.round(image.width * scale)),
+      Math.max(1, Math.round(image.height * scale)),
+    );
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const avatar = await imageDataUrl(await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.72 }));
+    return { avatar: isProfileAvatar(avatar) ? avatar : null };
+  } finally {
+    image.close();
+  }
 }
 
 async function handle(message, sender) {
@@ -111,6 +141,7 @@ async function handle(message, sender) {
     return collectPost(message.url, sender.tab.id, message.maxPhotos, message.type === 'COLLECT_HIGHLIGHT');
   }
   if (message.type === 'FETCH_IMAGE' && isInstagram(sender)) return fetchImage(message.url);
+  if (message.type === 'CAPTURE_PROFILE_AVATAR' && isInstagram(sender)) return captureProfileAvatar(message.url);
   if (message.type === 'CANCEL_CAPTURE') { const id = captures.get(sender.tab?.id); if (id) await api.tabs.remove(id).catch(() => {}); return { ok: true }; }
   if (message.type === 'START_ANALYSIS' && isInstagram(sender)) return request('/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ posts: message.posts }) });
   if (message.type === 'ANALYSIS_STATUS' && isInstagram(sender)) {
