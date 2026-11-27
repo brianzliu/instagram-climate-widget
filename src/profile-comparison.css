@@ -62,9 +62,18 @@
 .profile-reactions button[aria-pressed="true"] svg { fill: color-mix(in srgb, currentColor 24%, transparent); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .profile-finding-track i { transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .profile-finding-track i {
+    transform-origin: left;
+    animation: bar-sweep-x 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
   .profile-reactions button { transition: background-color .16s, border-color .16s; }
   .profile-reactions button[aria-pressed="true"] svg { animation: profile-reaction-pop .24s ease-out; }
+}
+
+@keyframes bar-sweep-x {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 
 @keyframes profile-reaction-pop {
