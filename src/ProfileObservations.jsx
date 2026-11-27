@@ -6,17 +6,18 @@ import ProfileAvatar from './ProfileAvatar.jsx';
 const formatDate = date => new Date(`${date}T12:00:00`)
   .toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
-function Observation({ post, logged, onAddAction }) {
+function Observation({ post, logged, onAddAction, onPlanIdea }) {
   const summary = post.finding?.observation?.trim();
   const caption = post.caption?.trim();
   const evidence = post.finding?.evidence?.trim();
   const showEvidence = evidence && evidence !== summary && evidence !== caption;
+  const ideaText = summary || caption;
 
   return <li className="observation-entry">
     <div className="observation-meta">
       <time dateTime={post.date || undefined}>{post.date ? formatDate(post.date) : 'No date'}</time>
       <a href={post.url} target="_blank" rel="noreferrer">
-        {post.sourceType === 'highlight' ? post.highlightTitle || 'Original Highlight' : 'Original post'}<ExternalLink size={13} />
+        {post.sourceType === 'highlight' ? post.highlightTitle || 'Original Highlight' : post.sourceType === 'story' ? 'Original story' : 'Original post'}<ExternalLink size={13} />
       </a>
     </div>
     {post.stale && <small className="observation-status">Edited</small>}
@@ -29,11 +30,14 @@ function Observation({ post, logged, onAddAction }) {
       </dl>
     </details>}
     {!summary && !caption && !showEvidence && <p className="observation-status">No details</p>}
-    {onAddAction && (
-      <div style={{ marginTop: 10 }}>
-        {logged
+    {(onAddAction || (onPlanIdea && ideaText)) && (
+      <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
+        {onAddAction && (logged
           ? <span className="observation-logged muted" style={{ fontSize: '.875rem' }}>Saved</span>
-          : <button type="button" className="text-button observation-log-btn" onClick={() => onAddAction(post)}>Add to journal</button>}
+          : <button type="button" className="text-button observation-log-btn" onClick={() => onAddAction(post)}>Add to journal</button>)}
+        {onPlanIdea && ideaText && (
+          <button type="button" className="text-button observation-plan-btn" onClick={() => onPlanIdea(ideaText, post.username)}>Save idea to try</button>
+        )}
       </div>
     )}
   </li>;
@@ -45,6 +49,7 @@ export default function ProfileObservations({
   handle,
   journalActions = [],
   onAddAction,
+  onPlanIdea,
   onCompare,
   onDeleteProfile,
   hasFilter = false,
@@ -107,7 +112,7 @@ export default function ProfileObservations({
         </div>
       </header>
       {!isCollapsed && <ul>{entries.map(post => (
-        <Observation key={post.id} post={post} logged={loggedPostIds.has(post.id)} onAddAction={onAddAction} />
+        <Observation key={post.id} post={post} logged={loggedPostIds.has(post.id)} onAddAction={onAddAction} onPlanIdea={onPlanIdea} />
       ))}</ul>}
     </section>;
   })}</div>;

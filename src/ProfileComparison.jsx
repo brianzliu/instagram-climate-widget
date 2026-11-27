@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowUpRight, ExternalLink, Heart, Instagram, Lightbulb, Pencil, Sprout, Trash2 } from 'lucide-react';
 import ProfileAvatar from './ProfileAvatar.jsx';
+import { CATEGORIES, classifyCaption } from './domain.js';
 import { journalObservations } from './journal-observations.js';
 import { getProfileComparisons, normalizeInstagramHandle, PROFILE_SIGNALS } from './profile-comparison.js';
 import './profile-comparison.css';
@@ -68,14 +69,39 @@ export default function ProfileComparison({ handle, myAvatar, journal, onSetHand
   const activeReactions = peer && Object.hasOwn(journal.profileReactions || {}, peer.username)
     ? journal.profileReactions[peer.username] : [];
 
-  const peerIdea = useMemo(() => {
-    if (!peer) return '';
-    const match = journalObservations(journal).find(
-      post => !post.stale && normalizeInstagramHandle(post.username) === peer.username
-        && post.finding?.signal === 'supportive' && post.finding?.observation?.trim(),
+  const { peerIdea, peerHighlights, sharedThemes } = useMemo(() => {
+    if (!peer) return { peerIdea: '', peerHighlights: [], sharedThemes: [] };
+    const allObservations = journalObservations(journal);
+    const peerPosts = allObservations.filter(
+      post => !post.stale && normalizeInstagramHandle(post.username) === peer.username && post.finding?.signal === 'supportive',
     );
-    return match?.finding?.observation?.trim() || '';
-  }, [journal, peer]);
+    const inferCategory = post => {
+      if (post.finding?.category && CATEGORIES[post.finding.category]) return post.finding.category;
+      return classifyCaption(`${post.finding?.observation || ''} ${post.caption || ''}`)[0]?.category || null;
+    };
+    const myCategories = new Set([
+      ...(journal.actions || []).map(a => a.category).filter(c => CATEGORIES[c]),
+      ...allObservations
+        .filter(post => !post.stale && username && normalizeInstagramHandle(post.username) === username && post.finding?.signal === 'supportive')
+        .map(inferCategory)
+        .filter(Boolean),
+    ]);
+    const peerCategories = new Set(peerPosts.map(inferCategory).filter(Boolean));
+    const shared = [...peerCategories].filter(cat => myCategories.has(cat)).map(cat => CATEGORIES[cat].short);
+    const highlights = peerPosts
+      .filter(post => post.finding?.observation?.trim())
+      .slice(0, 3)
+      .map(post => ({
+        id: post.id,
+        text: post.finding.observation.trim(),
+        category: inferCategory(post),
+      }));
+    return {
+      peerIdea: highlights[0]?.text || '',
+      peerHighlights: highlights,
+      sharedThemes: shared,
+    };
+  }, [journal, peer, username]);
 
   if (!profiles.length) return <section className="profile-comparison-empty">
     <Instagram aria-hidden="true" size={28} />
@@ -114,6 +140,29 @@ export default function ProfileComparison({ handle, myAvatar, journal, onSetHand
       </tbody>
     </table>
     <p className="profile-comparison-note">Based on scanned posts &amp; Highlights.</p>
+    {peer && (sharedThemes.length > 0 || peerHighlights.length > 0) && (
+      <div className="profile-peer-insights">
+        {sharedThemes.length > 0 && (
+          <p className="profile-shared-themes">
+            <strong>Shared themes:</strong> {sharedThemes.join(' · ')}
+          </p>
+        )}
+        {peerHighlights.length > 0 && (
+          <ul className="profile-peer-highlights" aria-label={`Highlights from @${peer.username}`}>
+            {peerHighlights.map(item => (
+              <li key={item.id}>
+                <span>{item.text}</span>
+                {onPlanIdea && (
+                  <button type="button" className="text-button" onClick={() => onPlanIdea(item.text, peer.username)}>
+                    Try this ↗
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    )}
     {peer && <div className="profile-reactions">
       <span>React to @{peer.username}’s scan</span>
       <div role="group" aria-label={`Local reactions to @${peer.username}’s scan`}>
@@ -124,7 +173,7 @@ export default function ProfileComparison({ handle, myAvatar, journal, onSetHand
     </div>}
     {peer && activeReactions.includes('useful') && onPlanIdea && (
       <div className="profile-plan-prompt">
-        <button type="button" className="text-button" onClick={() => onPlanIdea(peerIdea)}>
+        <button type="button" className="text-button" onClick={() => onPlanIdea(peerIdea, peer.username)}>
           Save an idea to try ↗
         </button>
       </div>

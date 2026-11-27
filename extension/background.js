@@ -481,10 +481,17 @@ async function handle(message, sender) {
   }
   if (message.type === 'HEALTH') return request('/health');
   if (message.type === 'OPEN_JOURNAL') {
+    const params = new URLSearchParams();
+    if (message.idea) params.set('idea', String(message.idea).slice(0, 300));
+    const inspiredBy = typeof message.inspiredBy === 'string'
+      ? message.inspiredBy.trim().replace(/^@/, '').toLowerCase()
+      : '';
+    if (/^[a-z0-9._]{1,30}$/.test(inspiredBy)) params.set('inspiredBy', inspiredBy);
+    const query = params.toString() ? `?${params.toString()}` : '';
     const target = message.view === 'settings'
       ? 'index.html#settings'
       : message.view === 'plans'
-        ? (message.idea ? `index.html#plans?idea=${encodeURIComponent(String(message.idea).slice(0, 300))}` : 'index.html#plans')
+        ? `index.html#plans${query}`
         : 'index.html#journal';
     return api.tabs.create({ url: api.runtime.getURL(target) }).then(() => ({ ok: true }));
   }

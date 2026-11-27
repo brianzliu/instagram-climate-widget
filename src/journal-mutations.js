@@ -46,7 +46,9 @@ export function editJournal(journal, edit) {
   }
   if (edit.type === 'removeAction') {
     return { ...journal, actions: journal.actions.filter(action => action.id !== edit.id),
-      nextSteps: steps.map(step => step.actionId === edit.id ? { id: step.id, title: step.title } : step) };
+      nextSteps: steps.map(step => step.actionId === edit.id
+        ? { id: step.id, title: step.title, ...(step.inspiredBy ? { inspiredBy: step.inspiredBy } : {}) }
+        : step) };
   }
   if (edit.type === 'editComparison') {
     if (!journal.actions.some(action => action.id === edit.id)) throw new Error('This action is no longer in your journal.');

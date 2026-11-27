@@ -81,6 +81,10 @@
 }
 
 .profile-plan-prompt { padding: 12px clamp(12px, 3vw, 26px); border-top: 1px solid var(--line); background: #fff9df; }
+.profile-peer-insights { padding: 14px clamp(12px, 3vw, 26px); border-top: 1px solid var(--line); background: #fafcf5; display: grid; gap: 10px; }
+.profile-shared-themes { margin: 0; font-size: .9rem; color: var(--green); }
+.profile-peer-highlights { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.profile-peer-highlights li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 14px; padding: 8px 12px; border-radius: 12px; background: #f2f6ea; font-size: .9rem; overflow-wrap: anywhere; }
 .profile-comparison-empty { display: grid; justify-items: center; text-align: center; gap: 14px; padding: 46px 16px; border: 1px dashed var(--line); border-radius: 20px; }
 .profile-comparison-empty h2 { font-size: 1.35rem; }
 .profile-comparison-tip { max-width: 42ch; color: var(--muted); font-size: .95rem; }

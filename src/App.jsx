@@ -205,6 +205,7 @@ export default function App() {
   const [celebrateKey, setCelebrateKey] = useState(0);
   const [highlightActionId, setHighlightActionId] = useState(null);
   const [planIdea, setPlanIdea] = useState('');
+  const [planInspiredBy, setPlanInspiredBy] = useState('');
   const [instagramHandle, setInstagramHandle] = useState('');
   const [instagramAvatar, setInstagramAvatar] = useState(null);
   const [fetchingAvatar, setFetchingAvatar] = useState(false);
@@ -237,8 +238,10 @@ export default function App() {
     if (hashPath === '#plans') {
       setPage('timeline');
       setJournalView('plans');
-      const idea = new URLSearchParams(hashQuery).get('idea');
-      if (idea) makePlan(idea);
+      const params = new URLSearchParams(hashQuery);
+      const idea = params.get('idea');
+      const inspiredBy = params.get('inspiredBy') || '';
+      if (idea) makePlan(idea, inspiredBy);
     }
   }, []);
   useEffect(() => {
@@ -301,7 +304,11 @@ export default function App() {
       reviewReason: match?.reason || 'Confirm the details before saving this observation to your journal.',
     });
   };
-  const makePlan = idea => { setPlanIdea(idea || ''); setModal('plan'); };
+  const makePlan = (idea, inspiredBy = '') => {
+    setPlanIdea(idea || '');
+    setPlanInspiredBy(normalizeInstagramHandle(inspiredBy));
+    setModal('plan');
+  };
   const removePlan = async id => {
     try { await applyEdit({ type: 'removeStep', id }); }
     catch (e) { setError(e.message); }
@@ -400,11 +407,11 @@ export default function App() {
   return <div className="app-shell">
     <aside className="sidebar"><a href="#" className="brand" aria-label="Touch Grass home" onClick={e => { e.preventDefault(); changePage('overview'); }}><img className="brand-mascot" src="./touch-grass-logo.png" alt="" /><span className="brand-name">Touch Grass</span></a><nav aria-label="Main navigation">{nav.map(item => <button key={item.id} className={`nav-item ${page === item.id ? 'active' : ''}`} aria-current={page === item.id ? 'page' : undefined} aria-label={item.label} onClick={() => changePage(item.id)}><item.icon size={18} strokeWidth={1.6} />{item.label}</button>)}</nav>
       <div className="sidebar-bottom"><button className={`nav-item ${page === 'research' ? 'active' : ''}`} onClick={() => changePage('research')}><HelpCircle size={18} />About</button><button className={`nav-item ${page === 'settings' ? 'active' : ''}`} onClick={() => changePage('settings')}><Settings2 size={18} />Settings</button>
-        {mode === 'personal' && <button className="sidebar-profile" onClick={() => setModal('instagram-handle')}>
+        {mode === 'personal' && <button className="sidebar-profile" aria-label={instagramHandle ? `My Instagram profile @${instagramHandle}` : 'My Instagram profile'} onClick={() => setModal('instagram-handle')}>
           {instagramHandle
             ? <ProfileAvatar username={instagramHandle} avatar={myAvatar} />
             : <span className="sidebar-profile-icon"><Instagram size={16} /></span>}
-          <span><strong>My Instagram profile</strong><small>{instagramHandle ? `@${instagramHandle}` : 'Set your handle'}</small>{fetchingAvatar && <small className="sidebar-profile-status">Checking Instagram photo…</small>}</span>
+          <span><strong>{instagramHandle ? `@${instagramHandle}` : 'Set your handle'}</strong>{fetchingAvatar && <small className="sidebar-profile-status">Checking Instagram photo…</small>}</span>
         </button>}
       </div>
     </aside>
@@ -435,7 +442,7 @@ export default function App() {
                   </div>
                   {journalView === 'actions'
                     ? <ActivityList actions={visibleActions} onEdit={setEditingAction} onDelete={deleteAction} onCompare={mode === 'personal' ? setCompareAction : undefined} lastAddedId={highlightActionId || lastAddedId} hasFilter={Boolean(query)} onClearFilter={() => setQuery('')} />
-                    : <ProfileObservations posts={visibleObservations} profiles={journal.observations || []} handle={instagramHandle} journalActions={journal.actions || []} onAddAction={mode === 'personal' ? openObservationAction : undefined} onCompare={() => changePage('profiles')} onDeleteProfile={deleteProfile} hasFilter={Boolean(query || observedPeriod !== 'all')} onClearFilter={() => { setQuery(''); setObservedPeriod('all'); }} />}</>}
+                    : <ProfileObservations posts={visibleObservations} profiles={journal.observations || []} handle={instagramHandle} journalActions={journal.actions || []} onAddAction={mode === 'personal' ? openObservationAction : undefined} onPlanIdea={mode === 'personal' ? makePlan : undefined} onCompare={() => changePage('profiles')} onDeleteProfile={deleteProfile} hasFilter={Boolean(query || observedPeriod !== 'all')} onClearFilter={() => { setQuery(''); setObservedPeriod('all'); }} />}</>}
             </div>
           </section>}
           {page === 'timeline' && journalView === 'actions' && <ClimateComparison actions={actions} demo={mode === 'demo'} onEditAction={mode === 'personal' ? setCompareAction : undefined} />}
@@ -569,7 +576,7 @@ export default function App() {
         notify('Comparison updated.');
       }} />
     </Modal>}
-    {modal === 'plan' && <Modal title="Plan a change" onClose={() => setModal(null)}><PlanForm idea={planIdea} onSave={async step => {
+    {modal === 'plan' && <Modal title="Plan a change" onClose={() => setModal(null)}><PlanForm idea={planIdea} inspiredBy={planInspiredBy} onSave={async step => {
       await applyEdit({ type: 'addStep', step });
       setModal(null);
       setJournalView('plans');

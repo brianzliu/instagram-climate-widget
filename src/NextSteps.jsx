@@ -30,13 +30,17 @@ export function NextSteps({ steps, onPlan, onComplete, onRemove, onViewAction })
       </div>
     ) : (
       <ul className="steps-list">{steps.map(step => <li key={step.id}>
-        <div><strong>{step.title}</strong>{step.actionId && <p><Check size={15} /> Tried it</p>}</div>
+        <div>
+          <strong>{step.title}</strong>
+          {step.inspiredBy && <p className="muted step-inspired-by" style={{ fontSize: '.82rem', margin: '2px 0 0' }}>Inspired by @{step.inspiredBy}</p>}
+          {step.actionId && <p><Check size={15} /> Tried it</p>}
+        </div>
         <div className="inline-actions">
           {!step.actionId ? (
             <button type="button" className="button secondary" onClick={() => onComplete(step)}>I tried it<ArrowRight size={14} /></button>
           ) : (
             <>
-              <button type="button" className="button secondary" onClick={() => onPlan(step.title)}>Try again</button>
+              <button type="button" className="button secondary" onClick={() => onPlan(step.title, step.inspiredBy)}>Try again</button>
               {onViewAction && <button type="button" className="text-button" onClick={() => onViewAction(step.actionId)}>View in journal</button>}
             </>
           )}
@@ -47,7 +51,7 @@ export function NextSteps({ steps, onPlan, onComplete, onRemove, onViewAction })
   </div>;
 }
 
-export function PlanForm({ idea, onSave }) {
+export function PlanForm({ idea, inspiredBy, onSave }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   return <form onSubmit={async event => {
@@ -55,7 +59,7 @@ export function PlanForm({ idea, onSave }) {
     const title = new FormData(event.currentTarget).get('title').trim();
     if (!title) { setError('Write one thing you can try.'); return; }
     setBusy(true);
-    try { await onSave({ id: crypto.randomUUID(), title }); }
+    try { await onSave({ id: crypto.randomUUID(), title, ...(inspiredBy ? { inspiredBy } : {}) }); }
     catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }}>
@@ -64,6 +68,7 @@ export function PlanForm({ idea, onSave }) {
         defaultValue={idea || ''}
         placeholder="Take old electronics to a drop-off instead of throwing them out." />
     </label>
+    {inspiredBy && <p className="form-note">Inspired by @{inspiredBy}</p>}
     <p className="form-note">Stays private on this device.</p>
     {error && <p className="error" role="alert">{error}</p>}
     <button className="button primary" disabled={busy}>Save plan</button>
