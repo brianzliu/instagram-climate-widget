@@ -27,16 +27,16 @@ test('real Chromium extension stores and displays a profile photo under a restri
     expect(await worker.evaluate(() => chrome.runtime.getManifest().name)).toBe('Touch Grass');
     const page = await context.newPage(); const errors = []; page.on('pageerror', e => errors.push(e.message));
     await page.goto(`chrome-extension://${extensionId}/popup.html`);
-    await expect(page.getByRole('button', { name: 'Open my journal' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open journal' })).toBeVisible();
     await page.goto(`chrome-extension://${extensionId}/index.html`);
     await expect(page.getByRole('heading', { name: 'Your overview', exact: true })).toBeVisible();
-    await expect(page.getByText('No actions logged this period.')).toBeVisible();
+    await expect(page.getByText('Nothing logged yet.')).toBeVisible();
     await page.getByRole('button', { name: 'Log an action' }).click();
     await page.getByRole('button', { name: 'Save action', exact: true }).click();
     await expect(page.getByText('Took public transport', { exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByText('Took public transport', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Settings & data', exact: true }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Test connection', exact: true }).click();
     await expect(page.getByText('Backend online. Set OPENROUTER_API_KEY in .env.', { exact: true })).toBeVisible();
 
@@ -75,6 +75,44 @@ test('real Chromium extension stores and displays a profile photo under a restri
     await expect(page.getByRole('heading', { name: '@fixture' })).toBeVisible();
     await expect(avatar).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
     await expect.poll(() => avatar.evaluate(image => image.naturalWidth)).toBe(128);
+
+    // FETCH_PROFILE_AVATAR parses the avatar from an open or fetched profile, backfills existing observations, and updates the bottom-left sidebar.
+    await page.evaluate(async () => {
+      const stored = await chrome.storage.local.get('evergreen:personal:v1');
+      const journal = stored['evergreen:personal:v1'];
+      journal.observations.push({
+        id: 'obs-noavatar',
+        username: 'noavatar',
+        posts: [{ url: 'https://www.instagram.com/p/noavatar/', caption: 'Rode a bike.' }],
+        analysis: { posts: [{ index: 1, observation: 'Rode a bike.' }] },
+      });
+      await chrome.storage.local.set({ 'evergreen:personal:v1': journal });
+    });
+    const profileTab = await context.newPage();
+    await profileTab.route('https://www.instagram.com/noavatar/', route => route.fulfill({
+      contentType: 'text/html',
+      body: `<html><head><meta property="og:image" content="${avatarUrl}"></head><body><main></main></body></html>`,
+    }));
+    await profileTab.goto('https://www.instagram.com/noavatar/');
+    const fetched = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'FETCH_PROFILE_AVATAR', username: '@noavatar' }));
+    expect(fetched.avatar).toMatch(/^data:image\/jpeg;base64,/);
+    const updatedAvatar = await page.evaluate(async () => {
+      const stored = await chrome.storage.local.get('evergreen:personal:v1');
+      return stored['evergreen:personal:v1'].observations.find(item => item.username === 'noavatar')?.avatar;
+    });
+    expect(updatedAvatar).toBe(fetched.avatar);
+    const invalidFetch = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'FETCH_PROFILE_AVATAR', username: '../bad' }));
+    expect(invalidFetch).toEqual({ error: 'Invalid Instagram handle.' });
+
+    // Saving a handle via the bottom-left sidebar button parses and displays the profile photo there.
+    await page.getByRole('button', { name: /My Instagram profile/ }).click();
+    const handleDialog = page.getByRole('dialog', { name: 'My Instagram profile' });
+    await handleDialog.getByLabel('Instagram handle').fill('@noavatar');
+    await handleDialog.getByRole('button', { name: 'Save handle' }).click();
+    const sidebarImg = page.locator('.sidebar-profile .profile-avatar img');
+    await expect(sidebarImg).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
+    await expect.poll(() => sidebarImg.evaluate(image => image.naturalWidth)).toBe(128);
+    await profileTab.close();
     expect(errors).toEqual([]);
   } finally {
     await context?.close();

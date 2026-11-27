@@ -7,7 +7,7 @@ import { ANALYSIS_POLICY_VERSION, parseModelAnalysis } from '../../src/analysis-
 import { gridRevision } from '../../src/post-revision.js';
 const IMAGE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jM1sAAAAASUVORK5CYII=';
 function analysis() { return { summary: 'The sample includes a caption describing a plant-based lunch.', categories: Object.fromEntries(['transport','food','circular'].map(c => [c,{ supportive:c==='food'?10:0,higherImpact:0,uncertain:0,explanation:'Based on supplied posts.' }])), posts:Array.from({length:10},(_,i)=>({index:i+1,observation:'A plant-based meal is described.',category:'food',signal:'supportive',evidence:'Caption says vegan lunch.',confidence:'medium'})),limitations:'Curated posts are not a verified footprint.' }; }
-const profileHTML = `<html><head><title>Fictional Instagram profile</title></head><body style="margin:0;font-family:Arial;background:#fff"><aside style="position:fixed;top:0;left:0;width:200px;height:100vh;border-right:1px solid #ddd;padding:25px;font-size:25px">Instagram</aside><main style="margin-left:240px;max-width:850px;padding:40px"><header style="display:flex;gap:50px;min-height:210px"><img alt="sample profile picture" src="${IMAGE}" style="width:145px;height:145px;border-radius:50%;background:#e2e4db"/><div><h2>sample</h2><p>10 posts　 280 followers　 312 following</p><b>A fictional profile for testing</b></div></header><section style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px">${Array.from({length:10},(_,i)=>`<a href="/p/post${i}/"><img alt="Vegan lunch" src="${IMAGE}" style="width:100%;height:200px;background:${i%2?'#d6ddc3':'#d9ccb3'}"/></a>`).join('')}</section></main></body></html>`;
+const profileHTML = `<html><head><title>Fictional Instagram profile</title></head><body style="margin:0;font-family:Arial;background:#fff"><aside style="position:fixed;top:0;left:0;width:200px;height:100vh;border-right:1px solid #ddd;padding:25px;font-size:25px">Instagram</aside><main style="margin-left:240px;max-width:850px;padding:40px"><header style="display:flex;gap:50px;min-height:210px"><img alt="sample profile picture" src="${IMAGE}" style="width:145px;height:145px;border-radius:50%;background:#e2e4db"/><div><h2>sample</h2><p>10 posts · 280 followers · 312 following</p><b>A fictional profile for testing</b></div></header><section style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px">${Array.from({length:10},(_,i)=>`<a href="/p/post${i}/"><img alt="Vegan lunch" src="${IMAGE}" style="width:100%;height:200px;background:${i%2?'#d6ddc3':'#d9ccb3'}"/></a>`).join('')}</section></main></body></html>`;
 
 test('profile widget scans and saves posts, showing only dated actions', async ({ page }) => {
   const errors = []; page.on('pageerror', error => errors.push(error.message));
@@ -43,7 +43,7 @@ test('profile widget scans and saves posts, showing only dated actions', async (
   await expect(widget.getByText('@sample', { exact: false })).toHaveCount(0);
   await expect(widget.getByText(/positive actions spotted|posts read|collection notes|Caption:/i)).toHaveCount(0);
   await expect(widget.locator('.nudge')).toContainText('Try taking bulky waste to a collection site.');
-  await widget.getByRole('button', { name: /Plan a change privately/ }).click();
+  await widget.getByRole('button', { name: /Save idea/ }).click();
   expect(await page.evaluate(() => journalView)).toBe('plans');
   expect(await page.evaluate(() => journalIdea)).toBe('Try taking bulky waste to a collection site.');
   expect(await page.evaluate(()=>requests.filter(r=>r==='COLLECT_POST').length)).toBe(10);
@@ -80,7 +80,7 @@ test('profile widget scans and saves posts, showing only dated actions', async (
     .toEqual(Array(10).fill(ANALYSIS_POLICY_VERSION));
   await expect(widget.getByRole('link', { name: 'Saved to journal' })).toBeVisible();
   await page.screenshot({path:'test-results/profile-widget.png',fullPage:true});
-  const backToScan = widget.getByRole('button', { name: 'Back to scan options' });
+  const backToScan = widget.getByRole('button', { name: 'Back', exact: true });
   await backToScan.press('Enter');
   await expect(widget.getByRole('button', { name: 'Scan posts', exact: true })).toBeFocused();
   await expect(widget.getByRole('button', { name: 'Scan highlights', exact: true })).toBeVisible();
@@ -109,7 +109,7 @@ test('partial scans mark completed posts and explain why other checkmarks are mi
   await expect(widget.locator('.action-list li')).toHaveCount(1);
   await expect(widget.locator('.action-list strong')).toHaveText('Date unknown');
   await expect(widget.locator('.action-list li')).toContainText('A plant-based meal is described.');
-  await expect(widget.getByRole('status')).toHaveText('9 posts still need analysis. Scan for changes to retry.');
+  await expect(widget.getByRole('status')).toHaveText("9 posts couldn't be checked. Tap ↻ to retry.");
   await expect(page.locator('touch-grass-scanned')).toHaveCount(1);
   await expect(page.locator('a[href="/p/post0/"] touch-grass-scanned')).toBeVisible();
   await expect(widget.getByText(/model findings|caption|collection notes|positive action spotted/i)).toHaveCount(0);
@@ -139,7 +139,7 @@ test('unconfigured OpenRouter shows a setup error without collecting posts', asy
   await page.route('https://www.instagram.com/**',r=>r.fulfill({contentType:'text/html',body:profileHTML}));await page.goto('https://www.instagram.com/sample/');
   await page.evaluate(()=>{window.requests=[];window.opened=[];window.chrome={runtime:{sendMessage:async data=>{requests.push(data.type);if(data.type==='OPEN_JOURNAL')opened.push(data);return {configured:false};}},storage:{local:{get:async()=>({})}}};});
   await page.addScriptTag({content:await readFile('dist/chromium/content.js','utf8')});const widget=page.locator('evergreen-profile-widget');
-  await widget.getByRole('button',{name:'Scan posts'}).click();await expect(widget.getByRole('alert')).toContainText('OPENROUTER_API_KEY');
+  await widget.getByRole('button',{name:'Scan posts'}).click();await expect(widget.getByRole('alert')).toContainText("AI scanning isn't set up yet.");
   const openSettings = widget.getByRole('button', { name: 'Open settings' });
   await expect(openSettings).toBeVisible();
   await expect(widget.getByRole('button', { name: 'Open journal', exact: true })).toBeVisible();
@@ -255,11 +255,11 @@ test('publishing uploads only photos and actions explicitly selected after revie
   await page.addScriptTag({ content: await readFile('dist/chromium/content.js', 'utf8') });
   const widget = page.locator('evergreen-profile-widget');
   await widget.getByRole('button', { name: 'Scan posts' }).click();
-  await widget.getByRole('button', { name: 'Review & share photos' }).click();
+  await widget.getByRole('button', { name: 'Share photos' }).click();
   expect(await page.evaluate(() => published)).toEqual([]);
-  await widget.getByRole('checkbox', { name: 'Include this post' }).first().check();
+  await widget.getByRole('checkbox', { name: 'Include' }).first().check();
   await widget.getByLabel('Action for post 1', { exact: true }).fill('Packed a vegan lunch.');
-  await widget.getByRole('button', { name: 'Publish selected posts' }).click();
+  await widget.getByRole('button', { name: 'Share selected' }).click();
   await expect(widget.getByText('Selected posts shared.')).toBeVisible();
   const [{ posts }] = await page.evaluate(() => published);
   expect(posts).toHaveLength(1);
@@ -385,7 +385,7 @@ test('Scan highlights uses visible profile links, sends capped images, and saves
   await widget.getByRole('button', { name: 'Scan highlights', exact: true }).click();
   await expect(widget.getByText('Outdoors · Shared a forest hike.')).toBeVisible();
   await expect(widget.getByRole('link', { name: 'Saved to journal' })).toBeVisible();
-  await expect(widget.getByRole('button', { name: 'Review & share photos' })).toHaveCount(0);
+  await expect(widget.getByRole('button', { name: 'Share photos' })).toHaveCount(0);
   const result = await page.evaluate(() => ({
     collected: requests.filter(request => request.type === 'COLLECT_HIGHLIGHT'),
     sent: requests.find(request => request.type === 'START_ANALYSIS').posts,
@@ -425,10 +425,10 @@ test('progress view updates in place and supports canceling while polling analys
   const widget = page.locator('evergreen-profile-widget');
   await widget.getByRole('button', { name: 'Scan posts' }).click();
   const spinner = widget.locator('[data-view="progress"] .spinner');
-  await expect(widget.getByRole('button', { name: 'Cancel collection' })).toBeVisible();
+  await expect(widget.getByRole('button', { name: 'Cancel' })).toBeVisible();
   await spinner.evaluate(el => { el.__preserved = true; });
   await page.evaluate(() => window.releaseFirstPost());
-  const stopButton = widget.getByRole('button', { name: 'Stop waiting' });
+  const stopButton = widget.getByRole('button', { name: 'Stop' });
   await expect(stopButton).toBeVisible();
   await expect(widget.locator('.progress.indeterminate')).toBeVisible();
   expect(await spinner.evaluate(el => el.__preserved)).toBe(true);

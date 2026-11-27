@@ -106,6 +106,37 @@ export function profileFromDocument(doc, pathname) {
   return { username: match[1], header, photo };
 }
 
+// This self-contained function runs in an isolated world in a temporary profile tab.
+export async function readProfileAvatarUrl(expectedUsername) {
+  // Keep this function self-contained for scripting.executeScript serialization.
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const expected = String(expectedUsername || '').replace(/^@/, '').trim().toLowerCase();
+  const reserved = ['accounts', 'direct', 'explore', 'reels', 'stories', 'p', 'reel', 'about', 'legal', 'privacy', 'developer', 'web'];
+  const isHttps = value => {
+    if (typeof value !== 'string' || !value) return false;
+    try { return new URL(value, location.href).protocol === 'https:'; } catch { return false; }
+  };
+  for (let i = 0; i < 12; i++) {
+    if (/\/accounts\/login/.test(location.pathname)) return null;
+    const match = /^\/([\w.]+)\/?$/.exec(location.pathname);
+    const main = document.querySelector('main');
+    let photo = null;
+    if (match && !reserved.includes(match[1]) && (!expected || match[1].toLowerCase() === expected) && main) {
+      const header = main.querySelector('header') || [...main.querySelectorAll('section')].find(el => el.querySelector('h1, h2') && el.querySelector('img'));
+      const pictures = [...main.querySelectorAll('img')].filter(img => /profile picture|foto del perfil|photo de profil|profilbild|foto do perfil|프로필|プロフィール|头像|大頭/i.test(img.alt || ''));
+      photo = pictures.find(img => header?.contains(img)) || header?.querySelector('img') || pictures[0] || null;
+    }
+    if (!photo) {
+      photo = document.querySelector('main header img, img[alt*="profile picture" i]');
+    }
+    const ogImage = document.querySelector('meta[property="og:image"]')?.content || '';
+    const candidate = [photo?.currentSrc, photo?.src, ogImage].find(isHttps) || null;
+    if (candidate) return candidate;
+    if (i < 11) await pause(350);
+  }
+  return null;
+}
+
 export function gridPosts(doc, limit = 10) {
   const seen = new Set(); const posts = [];
   // Preserve visual grid order. Pinned posts intentionally count toward the first 10.

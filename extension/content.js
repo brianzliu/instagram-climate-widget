@@ -92,8 +92,8 @@ function sharedActions() {
 
 function actionList(actions) {
   if (!actions.length) return '';
-  return `<ul class="action-list">${actions.map(({ label, text, nudge }) => `<li${nudge ? ' class="nudge"' : ''}>
-    <strong>${escape(label)}</strong>: ${escape(text)}${nudge ? `<button class="text-link plan-nudge" type="button" data-idea="${escape(text)}">Plan a change privately ↗</button>` : ''}
+  return `<ul class="action-list">${actions.map(({ label, text, nudge }, i) => `<li${nudge ? ' class="nudge"' : ''} style="--item-idx:${i}">
+    <strong>${escape(label)}</strong>: ${escape(text)}${nudge ? `<button class="text-link plan-nudge" type="button" data-idea="${escape(text)}">Save idea ↗</button>` : ''}
   </li>`).join('')}</ul>`;
 }
 
@@ -175,7 +175,7 @@ function updateMarkers() {
 function showProgress(label, completed, total = 10, indeterminate = false) {
   if (collapsed) return render();
   const width = `${Math.min(100, completed / total * 100)}%`;
-  const cancelText = indeterminate ? 'Stop waiting' : 'Cancel collection';
+  const cancelText = indeterminate ? 'Stop' : 'Cancel';
   const existing = shadow.querySelector('[data-view="progress"]');
   if (existing) {
     const labelEl = existing.querySelector('[data-progress-label]');
@@ -198,8 +198,9 @@ function showProgress(label, completed, total = 10, indeterminate = false) {
 }
 function showError(error, highlight = false) {
   if (!shadow) return;
-  const text = error?.message || error;
-  const needsSettings = /OPENROUTER_API_KEY|npm run api|backend/i.test(text);
+  const raw = String(error?.message || error || 'Something went wrong.');
+  const needsSettings = /OPENROUTER_API_KEY|npm run api|backend/i.test(raw);
+  const text = /OPENROUTER_API_KEY/i.test(raw) ? "AI scanning isn't set up yet. Open Settings to connect." : raw;
   shell(`<p class="error" role="alert">${escape(text)}</p><button class="primary" id="retry">Try again</button>${needsSettings ? '<button class="secondary highlight-scan" id="open-settings" type="button">Open settings <span aria-hidden="true">↗</span></button>' : ''}<button class="text-link highlight-scan" id="back-to-scan">Back</button>`, JOURNAL_FOOTER);
   shadow.getElementById('retry')?.addEventListener('click', () => analyze(highlight));
   shadow.getElementById('open-settings')?.addEventListener('click', () => message({ type: 'OPEN_JOURNAL', view: 'settings' }).catch(showError));
@@ -235,7 +236,7 @@ async function analyze(highlight = false) {
     }
   };
   try {
-    showProgress('Checking scan settings…', 0);
+    showProgress('Starting…', 0);
     const health = await message({ type: 'HEALTH' });
     stillHere();
     const olderPhotoLimit = (Number.isInteger(health.photoLimit) && health.photoLimit < MAX_ANALYSIS_PHOTOS)
@@ -264,7 +265,7 @@ async function analyze(highlight = false) {
       posts = gridPosts(document);
       profileAvatar = captureProfileAvatar(profileFromDocument(document, location.pathname)?.photo);
       for (let i = 0; posts.length < MAX_PROFILE_POSTS && i < 4; i++) {
-        showProgress(`Loading grid · ${posts.length} posts found…`, 0);
+        showProgress(`Finding posts (${posts.length})…`, 0);
         window.scrollBy({ top: 700, behavior: 'instant' });
         await new Promise(resolve => setTimeout(resolve, 1000));
         stillHere();
@@ -285,7 +286,7 @@ async function analyze(highlight = false) {
     let originalBytes = 0, compressedBytes = 0, photosCollected = 0, reused = 0;
     for (const [i, tile] of posts.entries()) {
       stillHere();
-      showProgress(`Checking ${highlight ? 'Highlight' : 'post'} ${i + 1} of ${posts.length}…`, i, posts.length);
+      showProgress(`${highlight ? 'Highlight' : 'Post'} ${i + 1} of ${posts.length}…`, i, posts.length);
       let data;
       const photoBudget = Math.min(MAX_PHOTOS_PER_POST, MAX_ANALYSIS_PHOTOS - photosCollected);
       try { data = await message({ type: highlight ? 'COLLECT_HIGHLIGHT' : 'COLLECT_POST', url: tile.url, maxPhotos: photoBudget }); }
@@ -347,7 +348,7 @@ async function analyze(highlight = false) {
     let response;
     if (pending.length && health.configured) {
       const uploads = pending.map(i => collected[i]);
-      showProgress(`Analyzing ${uploads.length} new or edited posts…`, posts.length, posts.length, true);
+      showProgress(`Checking ${uploads.length} posts…`, posts.length, posts.length, true);
       const job = await message({ type: 'START_ANALYSIS', posts: uploads });
       for (let i = 0; i < 100; i++) {
         stillHere();
@@ -448,10 +449,10 @@ function showResults(data) {
       ? `<a class="saved-state" id="journal" href="${escape(journalUrl)}"><span aria-hidden="true">✓ </span>Saved to journal <span aria-hidden="true">↗</span></a>`
       : '<button class="text-link" id="save">Retry saving to journal</button>'}
   </div>`;
-  shell(`${actions ? `<div class="action-scroll">${actions}</div>` : `<p class="empty-result">No clear climate actions in these ${highlight ? 'Highlights' : 'posts'}.</p>`}
-    ${missing ? `<p role="status">${missing === 1 ? `1 ${item} still needs analysis` : `${missing} ${item}s still need analysis`}. Scan for changes to retry.</p>` : ''}
-    ${shareCandidates.length ? '<button class="secondary" id="review-share">Review & share photos</button>' : ''}
-    <button class="secondary highlight-scan" id="back-to-scan">Back to scan options</button>`, footer);
+  shell(`${actions ? `<div class="action-scroll">${actions}</div>` : '<p class="empty-result">No climate actions spotted.</p>'}
+    ${missing ? `<p role="status">${missing} ${item}${missing === 1 ? '' : 's'} couldn't be checked. Tap ↻ to retry.</p>` : ''}
+    ${shareCandidates.length ? '<button class="secondary" id="review-share">Share photos</button>' : ''}
+    <button class="secondary highlight-scan" id="back-to-scan">Back</button>`, footer);
 
   bindJournalButton();
   shadow.getElementById('save')?.addEventListener('click', async event => {
@@ -477,14 +478,14 @@ function showResults(data) {
 function reviewShare() {
   keepWidgetOpen();
   const context = scanContext;
-  shell(`<h2>Share to the community</h2>
-    <p>Check the actions and photos you want to make public. Share posts you own and have permission to publish.</p>
+  shell(`<h2>Share to Community</h2>
+    <p>Pick posts to share publicly (your own photos only).</p>
     <form id="share-form" class="share-form">
-      <div class="scroll">${shareCandidates.map((post, i) => `<fieldset><label><input type="checkbox" name="include" value="${i}"> Include this post</label>
+      <div class="scroll">${shareCandidates.map((post, i) => `<fieldset><label><input type="checkbox" name="include" value="${i}"> Include</label>
         <textarea aria-label="Action for post ${i + 1}" maxlength="600" rows="2">${escape(post.action)}</textarea>
         <div class="share-photos">${post.images.map(image => `<img src="${escape(image)}" alt="Photo to share">`).join('')}</div>
       </fieldset>`).join('')}</div>
-      <button class="primary">Publish selected posts</button>
+      <button class="primary">Share selected</button>
       <button type="button" class="text-link" id="back">Back</button>
       <p role="status" id="share-status"></p>
     </form>`);

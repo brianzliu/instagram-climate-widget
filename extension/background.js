@@ -1,7 +1,7 @@
 import { communityRoute, profileName } from '../src/community-routes.js';
 import { instagramHighlightId } from '../src/instagram-highlight.js';
 import { readHighlightPage } from './highlights.js';
-import { readPostPage } from './collector.js';
+import { readPostPage, readProfileAvatarUrl } from './collector.js';
 import { MAX_PHOTOS_PER_POST } from '../src/analysis-limits.js';
 import { blankJournal, demoJournal } from '../src/domain.js';
 import { editJournal } from '../src/journal-mutations.js';
@@ -39,12 +39,13 @@ async function request(path, options) {
 
 function waitForTab(tabId) {
   return new Promise((resolve, reject) => {
+    const ready = tab => tab?.status === 'complete' && !tab.pendingUrl && tab.url && tab.url !== 'about:blank';
     const finish = (error) => { clearTimeout(timer); api.tabs.onUpdated.removeListener(onUpdated); api.tabs.onRemoved.removeListener(onRemoved); error ? reject(error) : resolve(); };
-    const onUpdated = (id, change) => { if (id === tabId && change.status === 'complete') finish(); };
+    const onUpdated = (id, change, tab) => { if (id === tabId && change.status === 'complete' && ready(tab)) finish(); };
     const onRemoved = id => { if (id === tabId) finish(new Error('The temporary post tab was closed.')); };
     const timer = setTimeout(() => finish(new Error('Instagram took too long to load this post.')), 25000);
     api.tabs.onUpdated.addListener(onUpdated); api.tabs.onRemoved.addListener(onRemoved);
-    api.tabs.get(tabId).then(tab => { if (tab.status === 'complete') finish(); }).catch(finish);
+    api.tabs.get(tabId).then(tab => { if (ready(tab)) finish(); }).catch(finish);
   });
 }
 
@@ -108,6 +109,99 @@ async function captureProfileAvatar(url) {
   }
 }
 
+function decodeHtmlAttr(value) {
+  return value.replaceAll('&amp;', '&').replaceAll('&#x2F;', '/').replaceAll('&#38;', '&');
+}
+
+function parseAvatarFromHtml(html) {
+  if (typeof html !== 'string' || !html) return null;
+  const ogMatch = /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i.exec(html)
+    || /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i.exec(html);
+  const candidates = [];
+  if (ogMatch?.[1]) candidates.push(decodeHtmlAttr(ogMatch[1]));
+  for (const field of ['profile_pic_url_hd', 'profile_pic_url']) {
+    const match = new RegExp(`"${field}"\\s*:\\s*"([^"]+)"`).exec(html);
+    if (match?.[1]) candidates.push(match[1].replaceAll('\\u0026', '&').replaceAll('\\/', '/'));
+  }
+  return candidates.find(url => {
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === 'https:'
+        && /(^|\.)(cdninstagram\.com|fbcdn\.net)$/.test(parsed.hostname)
+        && !parsed.pathname.includes('/rsrc.php');
+    } catch {
+      return false;
+    }
+  }) || null;
+}
+
+async function fetchProfileAvatar(rawUsername) {
+  const username = String(rawUsername || '').replace(/^@/, '').trim().toLowerCase();
+  if (!profileName.test(username)) throw new Error('Invalid Instagram handle.');
+  let avatarUrl = null;
+  try {
+    const openTabs = await api.tabs.query({
+      url: [`https://www.instagram.com/${username}/*`, `https://instagram.com/${username}/*`],
+    });
+    const exactTab = openTabs.find(tab => {
+      try { return new URL(tab.url).pathname.replace(/\/$/, '').toLowerCase() === `/${username}`; }
+      catch { return false; }
+    });
+    if (exactTab?.id) {
+      const results = await api.scripting.executeScript({ target: { tabId: exactTab.id }, func: readProfileAvatarUrl, args: [username] });
+      avatarUrl = results[0]?.result || null;
+    }
+  } catch {
+    // Continue to direct fetch or temporary background tab.
+  }
+  try {
+    if (!avatarUrl) {
+      const response = await fetch(`https://www.instagram.com/${username}/`, {
+        credentials: 'include',
+        redirect: 'follow',
+        signal: AbortSignal.timeout(8000),
+      });
+      if (response.ok && !/\/accounts\/login/.test(response.url || '')) {
+        avatarUrl = parseAvatarFromHtml(await response.text());
+      }
+    }
+  } catch {
+    // Fall back to a temporary profile tab when direct HTML fetch is unavailable.
+  }
+  let tabId = null;
+  try {
+    if (!avatarUrl) {
+      const tab = await api.tabs.create({ url: `https://www.instagram.com/${username}/`, active: false });
+      tabId = tab.id;
+      await waitForTab(tabId);
+      const results = await api.scripting.executeScript({ target: { tabId }, func: readProfileAvatarUrl, args: [username] });
+      avatarUrl = results[0]?.result || null;
+    }
+    if (!avatarUrl) return { avatar: null };
+    const { avatar } = await captureProfileAvatar(avatarUrl);
+    if (avatar) {
+      await updateJournal('personal', journal => {
+        const observations = journal.observations || [];
+        const hasMissingAvatar = observations.some(
+          item => item.username?.toLowerCase() === username && !isProfileAvatar(item.avatar),
+        );
+        if (!hasMissingAvatar) return journal;
+        return {
+          ...journal,
+          observations: observations.map(item =>
+            item.username?.toLowerCase() === username && !isProfileAvatar(item.avatar)
+              ? { ...item, avatar }
+              : item,
+          ),
+        };
+      });
+    }
+    return { avatar: avatar || null };
+  } finally {
+    if (tabId !== null) await api.tabs.remove(tabId).catch(() => {});
+  }
+}
+
 async function handle(message, sender) {
   if (!isInstagram(sender) && !isExtension(sender)) throw new Error('Unsupported sender.');
   if (message.type === 'COMMUNITY_REQUEST' && isExtension(sender)) {
@@ -149,6 +243,7 @@ async function handle(message, sender) {
   }
   if (message.type === 'FETCH_IMAGE' && isInstagram(sender)) return fetchImage(message.url);
   if (message.type === 'CAPTURE_PROFILE_AVATAR' && isInstagram(sender)) return captureProfileAvatar(message.url);
+  if (message.type === 'FETCH_PROFILE_AVATAR' && isExtension(sender)) return fetchProfileAvatar(message.username);
   if (message.type === 'CANCEL_CAPTURE') { const id = captures.get(sender.tab?.id); if (id) await api.tabs.remove(id).catch(() => {}); return { ok: true }; }
   if (message.type === 'START_ANALYSIS' && isInstagram(sender)) return request('/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ posts: message.posts }) });
   if (message.type === 'ANALYSIS_STATUS' && isInstagram(sender)) {
