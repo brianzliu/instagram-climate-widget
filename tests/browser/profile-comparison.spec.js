@@ -32,6 +32,7 @@ test('handles, scanned profiles and reactions work together in Community', async
   const dialog = page.getByRole('dialog', { name: 'My Instagram profile' });
   await dialog.getByLabel('Instagram handle').fill('@My.Profile');
   await dialog.getByRole('button', { name: 'Save handle' }).click();
+  await expect(page.locator('.sidebar-profile strong')).toHaveText('@my.profile');
   const table = page.getByRole('table');
   await expect(table.getByRole('columnheader', { name: /@my\.profile/ })).toBeVisible();
   const peerPhoto = table.getByRole('columnheader', { name: /@outside_ig/ }).locator('img');

@@ -6,17 +6,46 @@ import { gridRevision, highlightTrayRevision, matchesGridRevision, postRevision 
 import styles from './widget.css';
 import grassLogo from '../public/touch-grass-logo.png';
 import { MAX_ANALYSIS_PHOTOS, MAX_PHOTOS_PER_POST, MAX_PROFILE_POSTS } from '../src/analysis-limits.js';
+import { createAction } from '../src/domain.js';
+import { normalizeInstagramHandle } from '../src/profile-comparison.js';
+import {
+  bindInlineLogForm,
+  createBadgePopoverController,
+  createPostSpotlightController,
+  inferPostCategory,
+  postIdFromUrl,
+  renderInlineLogForm,
+  renderReactionBar,
+  scanCategoryCounts,
+  sharedThemesForScan,
+} from './engagement-ui.js';
 
 const api = globalThis.browser || chrome;
 let host, shadow, profile, currentUsername, busy = false, canceled = false, result = null, collapsed = false;
 let showScanOptions = false;
 let sharedProfile, shareEnabled, shareCandidates = [], scanContext = 0;
+let personalJournal = null, ownHandle = '', selectedTheme = null, activeLogPostId = null;
+const loggedPostIds = new Set();
 const markers = new Map();
 const changedPosts = new Set();
 let historical = new Map();
 let hoverOpened = false, hoverTimer, hoverPhoto, avatarEvents, cancelWait = null;
 const escape = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 async function message(data) { const response = await api.runtime.sendMessage(data); if (response?.error) throw new Error(response.error); return response; }
+
+const badgePopover = createBadgePopoverController({
+  api,
+  message,
+  styles,
+  getContext: () => ({
+    loggedPostIds,
+    onLogged: () => {
+      updateMarkers();
+      if (result && !showScanOptions) showResults(result);
+    },
+  }),
+});
+const postSpotlight = createPostSpotlightController({ api, message, styles, grassLogo });
 
 function shell(body, footer = '') {
   const preview = collapsed ? actionList(sharedActions().slice(0, 3)) : '';
@@ -90,11 +119,25 @@ function sharedActions() {
   return datedActions((sharedProfile?.posts || []).map(post => ({ text: post.action, source: post })));
 }
 
-function actionList(actions) {
+function actionList(actions, { isOwnProfile = false } = {}) {
   if (!actions.length) return '';
-  return `<ul class="action-list">${actions.map(({ label, text, nudge }, i) => `<li${nudge ? ' class="nudge"' : ''} style="--item-idx:${i}">
-    <strong>${escape(label)}</strong>: ${escape(text)}${nudge ? `<button class="text-link plan-nudge" type="button" data-idea="${escape(text)}">Save idea ↗</button>` : ''}
-  </li>`).join('')}</ul>`;
+  return `<ul class="action-list">${actions.map(({ label, text, nudge, source, finding, category, postId }, i) => {
+    const isLogged = Boolean(postId && loggedPostIds.has(postId));
+    const isLogging = Boolean(postId && activeLogPostId === postId && !isLogged);
+    const postUrlAttr = source?.url ? ` data-post-url="${escape(source.url)}"` : '';
+    const catAttr = category ? ` data-category="${escape(category)}"` : '';
+    const ownControl = isOwnProfile && postId
+      ? (isLogged
+        ? '<span class="item-logged-badge">✓ In journal</span>'
+        : !isLogging
+          ? `<button class="text-link item-log-btn" type="button" data-log-post-id="${escape(postId)}">Log to journal</button>`
+          : '')
+      : '';
+    const inlineForm = isLogging ? renderInlineLogForm({ post: source, finding, escape }) : '';
+    return `<li${nudge ? ' class="nudge"' : ''}${postUrlAttr}${catAttr} style="--item-idx:${i}">
+    <strong>${escape(label)}</strong>: ${escape(text)}${nudge ? `<button class="text-link plan-nudge" type="button" data-idea="${escape(text)}">Save idea ↗</button>` : ''}${ownControl}${inlineForm}
+  </li>`;
+  }).join('')}</ul>`;
 }
 
 const JOURNAL_FOOTER = '<div class="result-actions"><button class="journal-button" id="journal" type="button">Open journal <span aria-hidden="true">↗</span></button></div>';
@@ -145,17 +188,61 @@ function updateMarkers() {
       || record.post.stale || !matchesGridRevision(record.post.gridRevision, tile)) continue;
     active.add(tile.link);
     const label = `Last scan: ${record.finding.observation}`;
+    const catId = inferPostCategory(record.finding, record.post);
+    const postId = postIdFromUrl(tile.url);
+    const isLogged = Boolean(postId && loggedPostIds.has(postId));
+    const isHighlighted = Boolean(selectedTheme && catId === selectedTheme);
+    const signal = record.finding.signal;
+    const bg = signal === 'higherImpact' ? '#ffe5bd' : signal === 'supportive' ? '#d9f5a9' : '#e6ebe0';
+    const fg = signal === 'higherImpact' ? '#5f3b09' : '#163c28';
+    const symbol = signal === 'higherImpact' ? '↗' : '✓';
+    const ring = isHighlighted
+      ? '0 0 0 3px #294b35, 0 2px 8px #0004'
+      : isLogged
+        ? '0 0 0 2px #294b35, 0 1px 4px #0003'
+        : '0 1px 4px #0003';
+
     let marker = markers.get(tile.link);
     const isNew = !marker;
     if (isNew) {
       const element = document.createElement('touch-grass-scanned');
-      element.style.cssText = 'position:absolute;top:8px;right:8px;z-index:1;';
-      element.innerHTML = '<span style="display:grid;place-items:center;background:#d9f5a9;color:#163c28;width:24px;height:24px;border-radius:50%;font:bold 16px system-ui;box-shadow:0 1px 4px #0003">✓</span>';
+      element.style.cssText = 'position:absolute;top:8px;right:8px;z-index:1;cursor:pointer;';
+      element.setAttribute('tabindex', '0');
       const originalPosition = tile.link.style.position;
       if (getComputedStyle(tile.link).position === 'static') tile.link.style.position = 'relative';
-      marker = { element, originalPosition };
+      marker = { element, originalPosition, record, postId };
+      element.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        const current = markers.get(tile.link);
+        if (!current?.record?.finding) return;
+        badgePopover.open({
+          anchor: element,
+          post: current.record.post,
+          finding: current.record.finding,
+          username: currentUsername,
+          postId: current.postId,
+        });
+      });
+      element.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          event.stopPropagation();
+          element.click();
+        }
+      });
       markers.set(tile.link, marker);
     }
+    marker.record = record;
+    marker.postId = postId;
+    marker.element.dataset.signal = signal;
+    if (catId) marker.element.dataset.category = catId;
+    else delete marker.element.dataset.category;
+    if (isLogged) marker.element.dataset.logged = 'true';
+    else delete marker.element.dataset.logged;
+    if (isHighlighted) marker.element.dataset.highlighted = 'true';
+    else delete marker.element.dataset.highlighted;
+    marker.element.innerHTML = `<span style="display:grid;place-items:center;background:${bg};color:${fg};width:24px;height:24px;border-radius:50%;font:bold 15px system-ui;box-shadow:${ring};transition:transform .16s,box-shadow .16s">${symbol}</span>`;
     if (marker.element.getAttribute('aria-label') !== label) marker.element.setAttribute('aria-label', label);
     if (marker.element.title !== label) marker.element.title = label;
     if (!marker.element.hasAttribute('role')) marker.element.setAttribute('role', 'img');
@@ -564,14 +651,45 @@ async function analyze(highlight = false, options = {}) {
 function showResults(data) {
   const highlight = data.sourceType === 'highlight';
   const postFindings = data.analysis.posts || [];
+  const isOwnProfile = Boolean(ownHandle && normalizeInstagramHandle(currentUsername) === ownHandle);
   const findings = postFindings.flatMap(finding => {
     const source = data.posts[finding.index - 1];
     if (!source || source.stale || !['supportive', 'higherImpact'].includes(finding.signal) || !finding.observation?.trim()) return [];
-    return [{ text: source.highlightTitle ? `${source.highlightTitle} · ${finding.observation.trim()}` : finding.observation.trim(), source, nudge: finding.signal === 'higherImpact' }];
+    const category = inferPostCategory(finding, source);
+    const postId = postIdFromUrl(source.url);
+    return [{
+      text: source.highlightTitle ? `${source.highlightTitle} · ${finding.observation.trim()}` : finding.observation.trim(),
+      source,
+      finding,
+      category,
+      postId,
+      nudge: finding.signal === 'higherImpact',
+    }];
   });
   const dated = datedActions(findings);
   const firstNudge = dated.find(action => action.nudge);
-  const actions = actionList(dated.filter(action => !action.nudge || action === firstNudge));
+  const allDisplayActions = dated.filter(action => !action.nudge || action === firstNudge);
+  const categoryCounts = scanCategoryCounts(data);
+  if (selectedTheme && !categoryCounts.some(c => c.id === selectedTheme)) selectedTheme = null;
+  const filteredActions = selectedTheme
+    ? allDisplayActions.filter(action => action.category === selectedTheme)
+    : allDisplayActions;
+  const actions = actionList(filteredActions, { isOwnProfile });
+  const sharedThemes = !isOwnProfile ? sharedThemesForScan(data, personalJournal) : [];
+  const contextBar = isOwnProfile
+    ? '<div class="context-bar"><span class="shared-themes-pill">Your profile</span></div>'
+    : sharedThemes.length
+      ? `<div class="context-bar"><span class="shared-themes-pill">Shared themes: ${escape(sharedThemes.join(' · '))}</span></div>`
+      : '';
+  const themeChips = categoryCounts.length >= 2
+    ? `<div class="theme-chips" role="group" aria-label="Filter by theme">
+      <button type="button" class="theme-chip" data-theme="" aria-pressed="${!selectedTheme}">All</button>
+      ${categoryCounts.map(c => `<button type="button" class="theme-chip" data-theme="${escape(c.id)}" aria-pressed="${selectedTheme === c.id}"><span class="theme-chip-dot" style="background:${escape(c.color)}"></span>${escape(c.label)}</button>`).join('')}
+    </div>`
+    : '';
+  const reactionBar = !isOwnProfile && ownHandle
+    ? renderReactionBar({ username: currentUsername, journal: personalJournal, escape })
+    : '';
   const missing = postFindings.filter(finding => finding.signal === 'notAnalyzed').length;
   const item = highlight ? 'Highlight' : 'post';
   const journalUrl = api.runtime.getURL?.('index.html#journal') || '#journal';
@@ -581,7 +699,7 @@ function showResults(data) {
       ? `<a class="saved-state" id="journal" href="${escape(journalUrl)}"><span aria-hidden="true">✓ </span>Saved to journal <span aria-hidden="true">↗</span></a>`
       : '<button class="text-link" id="save">Retry saving to journal</button>'}
   </div>`;
-  shell(`${actions ? `<div class="action-scroll">${actions}</div>` : '<p class="empty-result">No climate actions spotted.</p>'}
+  shell(`${contextBar}${themeChips}${actions ? `<div class="action-scroll">${actions}</div>` : '<p class="empty-result">No climate actions spotted.</p>'}${reactionBar}
     ${missing ? `<p role="status">${missing} ${item}${missing === 1 ? '' : 's'} couldn't be checked. Tap ↻ to retry.</p>` : ''}
     ${shareCandidates.length ? '<button class="secondary" id="review-share">Share photos</button>' : ''}
     <button class="secondary highlight-scan" id="back-to-scan">Back</button>`, footer);
@@ -600,7 +718,89 @@ function showResults(data) {
     }
   });
   for (const button of shadow.querySelectorAll('.plan-nudge')) {
-    button.addEventListener('click', () => message({ type: 'OPEN_JOURNAL', view: 'plans', idea: button.dataset.idea || '' }).catch(showError));
+    button.addEventListener('click', () => message({
+      type: 'OPEN_JOURNAL',
+      view: 'plans',
+      idea: button.dataset.idea || '',
+      ...(currentUsername ? { inspiredBy: currentUsername } : {}),
+    }).catch(showError));
+  }
+  for (const chip of shadow.querySelectorAll('.theme-chip')) {
+    chip.addEventListener('click', () => {
+      const nextTheme = chip.dataset.theme || null;
+      selectedTheme = selectedTheme === nextTheme ? null : nextTheme;
+      updateMarkers();
+      showResults(data);
+    });
+  }
+  for (const btn of shadow.querySelectorAll('.widget-reaction-btn')) {
+    btn.addEventListener('click', async () => {
+      const reaction = btn.dataset.reaction;
+      if (!reaction || !currentUsername) return;
+      try {
+        const res = await message({
+          type: 'EDIT_JOURNAL',
+          mode: 'personal',
+          edit: { type: 'toggleProfileReaction', username: currentUsername, reaction },
+        });
+        if (res?.journal) personalJournal = res.journal;
+        showResults(data);
+      } catch {
+        // Ignore if profile hasn't been saved to journal yet.
+      }
+    });
+  }
+  for (const logBtn of shadow.querySelectorAll('.item-log-btn')) {
+    logBtn.addEventListener('click', event => {
+      event.stopPropagation();
+      activeLogPostId = logBtn.dataset.logPostId || null;
+      showResults(data);
+    });
+  }
+  if (activeLogPostId) {
+    const activeAction = filteredActions.find(a => a.postId === activeLogPostId);
+    const formEl = shadow.querySelector('.inline-log-form');
+    if (activeAction && formEl) {
+      bindInlineLogForm(formEl, {
+        post: activeAction.source,
+        finding: activeAction.finding,
+        onCancel: () => {
+          activeLogPostId = null;
+          showResults(data);
+        },
+        onSave: async ({ kind, title, date }) => {
+          const action = createAction({
+            kind,
+            title,
+            date,
+            source: 'instagram',
+            sourcePostId: activeAction.postId,
+          });
+          await message({
+            type: 'EDIT_JOURNAL',
+            mode: 'personal',
+            edit: { type: 'addAction', action },
+          });
+          loggedPostIds.add(activeAction.postId);
+          activeLogPostId = null;
+          updateMarkers();
+          showResults(data);
+        },
+      });
+    }
+  }
+  for (const itemEl of shadow.querySelectorAll('.action-list li[data-post-url]')) {
+    itemEl.addEventListener('click', event => {
+      if (event.target.closest('button, input, select, textarea, form, a')) return;
+      const postUrl = itemEl.dataset.postUrl;
+      const match = /\/(p|reel)\/([\w-]+)\/$/.exec(postUrl || '');
+      if (!match) return;
+      const tileLink = document.querySelector(`main a[href*="/${match[2]}/"]`);
+      if (tileLink) {
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        tileLink.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+      }
+    });
   }
   shadow.getElementById('again')?.addEventListener('click', () => analyze(highlight, {
     includeStories: Boolean(data.posts?.some(post => post.sourceType === 'story')),
@@ -712,13 +912,14 @@ function verifyVisiblePost() {
 
 function mount() {
   verifyVisiblePost();
+  postSpotlight.update(document, location.pathname);
   const next = profileFromDocument(document, location.pathname);
-  if (!next) { if (host) { keepWidgetOpen(); observeAvatar(null); canceled = true; message({ type: 'CANCEL_CAPTURE' }).catch(() => {}); host.remove(); host = null; profile = null; currentUsername = null; result = null; sharedProfile = null; shareCandidates = []; changedPosts.clear(); historical = new Map(); scanContext++; updateMarkers(); } return; }
+  if (!next) { if (host) { keepWidgetOpen(); observeAvatar(null); badgePopover.close(); canceled = true; message({ type: 'CANCEL_CAPTURE' }).catch(() => {}); host.remove(); host = null; profile = null; currentUsername = null; result = null; sharedProfile = null; shareCandidates = []; selectedTheme = null; activeLogPostId = null; changedPosts.clear(); historical = new Map(); scanContext++; updateMarkers(); } return; }
   profile = next;
   observeAvatar(next.photo);
   if (host?.isConnected && currentUsername === next.username) { positionWidget(); updateMarkers(); return; }
-  if (host) { keepWidgetOpen(); canceled = true; host.remove(); message({ type: 'CANCEL_CAPTURE' }).catch(() => {}); }
-  currentUsername = next.username; result = null; sharedProfile = null; shareEnabled = false; shareCandidates = []; changedPosts.clear(); historical = new Map(); scanContext++; updateMarkers(); collapsed = false;
+  if (host) { keepWidgetOpen(); badgePopover.close(); canceled = true; host.remove(); message({ type: 'CANCEL_CAPTURE' }).catch(() => {}); }
+  currentUsername = next.username; result = null; sharedProfile = null; shareEnabled = false; shareCandidates = []; selectedTheme = null; activeLogPostId = null; changedPosts.clear(); historical = new Map(); scanContext++; updateMarkers(); collapsed = false;
   showScanOptions = false;
   host = document.createElement('evergreen-profile-widget'); host.setAttribute('aria-label', 'Touch Grass climate profile insights');
   shadow = host.attachShadow({ mode: 'open' });
@@ -734,9 +935,15 @@ function mount() {
   render();
   const context = scanContext;
   const username = currentUsername;
-  api.storage.local.get('evergreen:personal:v1').then(stored => {
+  api.storage.local.get(['evergreen:personal:v1', 'touch-grass:instagram-handle']).then(stored => {
     if (scanContext !== context || busy) return;
-    const journal = stored['evergreen:personal:v1'];
+    const journal = stored?.['evergreen:personal:v1'];
+    personalJournal = journal || null;
+    ownHandle = normalizeInstagramHandle(stored?.['touch-grass:instagram-handle'] || '');
+    loggedPostIds.clear();
+    for (const action of journal?.actions || []) {
+      if (action?.sourcePostId) loggedPostIds.add(action.sourcePostId);
+    }
     historical = new Map((journal?.observedPosts || []).filter(post => post.username === username)
       .map(post => [post.url, { post, finding: post.finding }]));
     updateMarkers();
@@ -757,16 +964,35 @@ function mount() {
   }).catch(() => {});
 }
 let pending = false;
+const isInternalWidgetNode = target => {
+  const el = target?.nodeType === 1 ? target : target?.parentElement;
+  return Boolean(
+    el && (
+      el === host
+      || host?.contains(el)
+      || el.closest?.('evergreen-profile-widget, evergreen-post-widget, touch-grass-popover')
+    ),
+  );
+};
 const observer = new MutationObserver(mutations => {
-  if (pending || mutations.every(m => m.target === host || host?.contains(m.target))) return;
+  if (pending || mutations.every(m => isInternalWidgetNode(m.target))) return;
   pending = true; setTimeout(() => { pending = false; mount(); }, 350);
 });
 observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: ['src', 'srcset', 'sizes', 'alt', 'aria-label'] });
 window.addEventListener('scroll', positionWidget, { passive: true }); window.addEventListener('resize', positionWidget);
 api.storage.onChanged?.addListener((changes, area) => {
+  if (area !== 'local') return;
+  if (changes['touch-grass:instagram-handle']) {
+    ownHandle = normalizeInstagramHandle(changes['touch-grass:instagram-handle'].newValue || '');
+  }
   const personal = changes['evergreen:personal:v1'];
-  if (area !== 'local' || !personal || !currentUsername || busy) return;
+  if (!personal || !currentUsername || busy) return;
   const journal = personal.newValue;
+  personalJournal = journal || null;
+  loggedPostIds.clear();
+  for (const action of journal?.actions || []) {
+    if (action?.sourcePostId) loggedPostIds.add(action.sourcePostId);
+  }
   historical = new Map((journal?.observedPosts || []).filter(post => post.username === currentUsername)
     .map(post => [post.url, { post, finding: post.finding }]));
   if (result && result.savedToJournal) {

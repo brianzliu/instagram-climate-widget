@@ -492,3 +492,92 @@ test('Highlight reader handles View story gates, extracts dates/stickers/links, 
   expect(cached.cachedMatch).toBe(true);
   expect(cached.images).toEqual([]);
 });
+
+test('interactive grid badges, theme filter chips, shared themes, and post spotlight pill work together', async ({ page }) => {
+  const revision = gridRevision({ preview: IMAGE, alt: 'Vegan lunch', edited: false });
+  const savedScan = {
+    id: 'scan-mixed',
+    username: 'sample',
+    analyzedAt: new Date().toISOString(),
+    posts: [
+      { url: 'https://www.instagram.com/p/post0/', caption: 'Rode my bike to campus.', publishedDate: '2026-11-10', gridRevision: revision },
+      { url: 'https://www.instagram.com/p/post1/', caption: 'Made a vegan lunch bowl.', publishedDate: '2026-11-11', gridRevision: revision },
+    ],
+    analysis: {
+      posts: [
+        { index: 1, category: 'transport', signal: 'supportive', observation: 'Biked to campus.', evidence: 'Bicycle on campus path.', confidence: 'high' },
+        { index: 2, category: 'food', signal: 'supportive', observation: 'Prepared a vegan lunch.', evidence: 'Plant-based meal photo.', confidence: 'high' },
+      ],
+    },
+  };
+  await page.route('https://www.instagram.com/**', r => r.fulfill({ contentType: 'text/html', body: profileHTML }));
+  await page.goto('https://www.instagram.com/sample/');
+  await page.evaluate(saved => {
+    window.journalEdits = [];
+    window.openedIdeas = [];
+    window.chrome = {
+      runtime: {
+        sendMessage: async msg => {
+          if (msg.type === 'EDIT_JOURNAL') {
+            window.journalEdits.push(msg.edit);
+            return { ok: true };
+          }
+          if (msg.type === 'OPEN_JOURNAL') {
+            window.openedIdeas.push(msg);
+            return { ok: true };
+          }
+          return { ok: true };
+        },
+      },
+      storage: {
+        local: {
+          get: async () => ({
+            'evergreen:personal:v1': {
+              actions: [{ id: 'a1', kind: 'bike', category: 'transport', title: 'Rode my bike', date: '2026-11-01' }],
+              observations: [saved],
+              observedPosts: [],
+            },
+            'touch-grass:instagram-handle': 'my_handle',
+          }),
+        },
+      },
+    };
+  }, savedScan);
+  await page.addScriptTag({ content: await readFile('dist/chromium/content.js', 'utf8') });
+
+  const widget = page.locator('evergreen-profile-widget');
+  await expect(widget.getByText('Shared themes: Transport')).toBeVisible();
+  await expect(widget.getByRole('button', { name: 'Transport' })).toBeVisible();
+  await expect(widget.getByRole('button', { name: 'Food' })).toBeVisible();
+
+  // Filter by Transport chip -> highlights transport grid badge and filters list
+  await widget.getByRole('button', { name: 'Transport' }).click();
+  await expect(widget.locator('.action-list li')).toHaveCount(1);
+  await expect(widget.locator('.action-list li')).toContainText('Biked to campus.');
+  await expect(page.locator('a[href="/p/post0/"] touch-grass-scanned')).toHaveAttribute('data-highlighted', 'true');
+
+  // Click grid badge -> opens interactive popover with observation, evidence, Save idea, and Review & log
+  await page.locator('a[href="/p/post0/"] touch-grass-scanned').click();
+  const popover = page.locator('touch-grass-popover');
+  await expect(popover.getByText('Biked to campus.')).toBeVisible();
+  await popover.getByRole('button', { name: /Save idea/ }).click();
+  expect(await page.evaluate(() => window.openedIdeas.at(-1))).toMatchObject({
+    type: 'OPEN_JOURNAL',
+    view: 'plans',
+    idea: 'Biked to campus.',
+    inspiredBy: 'sample',
+  });
+
+  await popover.getByRole('button', { name: 'Review & log' }).click();
+  await popover.getByRole('button', { name: 'Save to journal' }).click();
+  await expect(popover.getByText('✓ In your journal')).toBeVisible();
+  expect(await page.evaluate(() => window.journalEdits.at(-1)?.action?.sourcePostId)).toBe('instagram:post0');
+
+  // Navigate to single post page -> Spotlight pill mounts and classifies visible caption locally
+  await page.evaluate(() => {
+    history.pushState({}, '', '/p/post99/');
+    document.querySelector('main').innerHTML = '<article><h1>I rode my bike to the library today.</h1></article>';
+  });
+  const spotlight = page.locator('evergreen-post-widget');
+  await expect(spotlight.getByText('Rode my bike')).toBeVisible();
+});
