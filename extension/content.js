@@ -14,7 +14,7 @@ let sharedProfile, shareEnabled, shareCandidates = [], scanContext = 0;
 const markers = new Map();
 const changedPosts = new Set();
 let historical = new Map();
-let hoverOpened = false, hoverTimer, hoverPhoto, avatarEvents;
+let hoverOpened = false, hoverTimer, hoverPhoto, avatarEvents, cancelWait = null;
 const escape = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 async function message(data) { const response = await api.runtime.sendMessage(data); if (response?.error) throw new Error(response.error); return response; }
 
@@ -42,6 +42,7 @@ function keepWidgetOpen() {
   clearTimeout(hoverTimer);
   hoverOpened = false;
   host?.removeAttribute('data-reveal');
+  host?.removeAttribute('data-closing');
 }
 
 function scheduleClose() {
@@ -49,9 +50,18 @@ function scheduleClose() {
   if (!hoverOpened) return;
   hoverTimer = setTimeout(() => {
     if (!hoverOpened || shadow.activeElement) return;
-    keepWidgetOpen();
-    collapsed = true;
-    render();
+    const finish = () => {
+      if (!hoverOpened || shadow.activeElement) return;
+      keepWidgetOpen();
+      collapsed = true;
+      render();
+    };
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      finish();
+      return;
+    }
+    host.dataset.closing = 'true';
+    hoverTimer = setTimeout(finish, 140);
   }, 320);
 }
 
@@ -66,6 +76,7 @@ function observeAvatar(photo) {
   photo.addEventListener('pointerenter', event => {
     if (event.pointerType === 'touch' || host?.dataset.placement !== 'left') return;
     clearTimeout(hoverTimer);
+    host?.removeAttribute('data-closing');
     if (!collapsed) return;
     collapsed = false;
     hoverOpened = true;
@@ -82,7 +93,7 @@ function sharedActions() {
 function actionList(actions) {
   if (!actions.length) return '';
   return `<ul class="action-list">${actions.map(({ label, text, nudge }) => `<li${nudge ? ' class="nudge"' : ''}>
-    <strong>${escape(label)}</strong>: ${escape(text)}${nudge ? '<button class="text-link" id="plan">Plan a change privately ↗</button>' : ''}
+    <strong>${escape(label)}</strong>: ${escape(text)}${nudge ? `<button class="text-link plan-nudge" type="button" data-idea="${escape(text)}">Plan a change privately ↗</button>` : ''}
   </li>`).join('')}</ul>`;
 }
 
@@ -120,6 +131,8 @@ function updateMarkers() {
     saved.set(post.url, { post, finding: result.analysis.posts.find(finding => finding.index === i + 1) });
   }
   const active = new Set();
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let newCount = 0;
   if (profile) for (const tile of gridPosts(document, Infinity)) {
     const record = saved.get(tile.url);
     if (changedPosts.has(tile.url) || !record?.finding || record.finding.signal === 'notAnalyzed'
@@ -127,9 +140,10 @@ function updateMarkers() {
     active.add(tile.link);
     const label = `Last scan: ${record.finding.observation}`;
     let marker = markers.get(tile.link);
-    if (!marker) {
+    const isNew = !marker;
+    if (isNew) {
       const element = document.createElement('touch-grass-scanned');
-      element.style.cssText = 'position:absolute;top:8px;right:8px;z-index:1;pointer-events:none;';
+      element.style.cssText = 'position:absolute;top:8px;right:8px;z-index:1;';
       element.innerHTML = '<span style="display:grid;place-items:center;background:#d9f5a9;color:#163c28;width:24px;height:24px;border-radius:50%;font:bold 16px system-ui;box-shadow:0 1px 4px #0003">✓</span>';
       const originalPosition = tile.link.style.position;
       if (getComputedStyle(tile.link).position === 'static') tile.link.style.position = 'relative';
@@ -137,8 +151,18 @@ function updateMarkers() {
       markers.set(tile.link, marker);
     }
     if (marker.element.getAttribute('aria-label') !== label) marker.element.setAttribute('aria-label', label);
+    if (marker.element.title !== label) marker.element.title = label;
     if (!marker.element.hasAttribute('role')) marker.element.setAttribute('role', 'img');
-    if (marker.element.parentNode !== tile.link) tile.link.append(marker.element);
+    if (marker.element.parentNode !== tile.link) {
+      tile.link.append(marker.element);
+      if (isNew && !reducedMotion && marker.element.animate) {
+        marker.element.animate(
+          [{ opacity: 0, transform: 'scale(0.65)' }, { opacity: 1, transform: 'scale(1)' }],
+          { duration: 220, delay: Math.min(newCount * 35, 280), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' },
+        );
+        newCount++;
+      }
+    }
   }
   for (const [link, { element, originalPosition }] of markers) {
     if (active.has(link)) continue;
@@ -148,15 +172,37 @@ function updateMarkers() {
   }
 }
 
-function showProgress(label, completed, total = 10) {
+function showProgress(label, completed, total = 10, indeterminate = false) {
   if (collapsed) return render();
-  shell(`<p aria-live="polite"><span class="spinner"></span>${escape(label)}</p><div class="progress"><i style="width:${Math.min(100, completed / total * 100)}%"></i></div><button class="secondary" id="cancel">Cancel collection</button>`);
-  shadow.getElementById('cancel')?.addEventListener('click', () => { canceled = true; message({ type: 'CANCEL_CAPTURE' }).catch(() => {}); });
+  const width = `${Math.min(100, completed / total * 100)}%`;
+  const cancelText = indeterminate ? 'Stop waiting' : 'Cancel collection';
+  const existing = shadow.querySelector('[data-view="progress"]');
+  if (existing) {
+    const labelEl = existing.querySelector('[data-progress-label]');
+    if (labelEl) labelEl.textContent = label;
+    const bar = existing.querySelector('.progress');
+    if (bar) bar.classList.toggle('indeterminate', indeterminate);
+    const fill = bar?.querySelector('i');
+    if (fill) fill.style.width = width;
+    const cancel = existing.querySelector('#cancel');
+    if (cancel) cancel.textContent = cancelText;
+    return;
+  }
+  shell(`<div data-view="progress"><p aria-live="polite"><span class="spinner"></span><span data-progress-label>${escape(label)}</span></p><div class="progress${indeterminate ? ' indeterminate' : ''}"><i style="width:${width}"></i></div><button class="secondary" id="cancel" type="button">${cancelText}</button></div>`);
+  shadow.getElementById('cancel')?.addEventListener('click', event => {
+    canceled = true;
+    event.currentTarget.disabled = true;
+    message({ type: 'CANCEL_CAPTURE' }).catch(() => {});
+    cancelWait?.();
+  });
 }
 function showError(error, highlight = false) {
   if (!shadow) return;
-  shell(`<p class="error" role="alert">${escape(error.message || error)}</p><button class="primary" id="retry">Try again</button><button class="text-link highlight-scan" id="back-to-scan">Back</button>`, JOURNAL_FOOTER);
+  const text = error?.message || error;
+  const needsSettings = /OPENROUTER_API_KEY|npm run api|backend/i.test(text);
+  shell(`<p class="error" role="alert">${escape(text)}</p><button class="primary" id="retry">Try again</button>${needsSettings ? '<button class="secondary highlight-scan" id="open-settings" type="button">Open settings <span aria-hidden="true">↗</span></button>' : ''}<button class="text-link highlight-scan" id="back-to-scan">Back</button>`, JOURNAL_FOOTER);
   shadow.getElementById('retry')?.addEventListener('click', () => analyze(highlight));
+  shadow.getElementById('open-settings')?.addEventListener('click', () => message({ type: 'OPEN_JOURNAL', view: 'settings' }).catch(showError));
   shadow.getElementById('back-to-scan')?.addEventListener('click', backToScanOptions);
   bindJournalButton();
 }
@@ -301,15 +347,17 @@ async function analyze(highlight = false) {
     let response;
     if (pending.length && health.configured) {
       const uploads = pending.map(i => collected[i]);
-      showProgress(`Analyzing ${uploads.length} new or edited posts…`, posts.length, posts.length);
-      shadow.getElementById('cancel')?.remove();
+      showProgress(`Analyzing ${uploads.length} new or edited posts…`, posts.length, posts.length, true);
       const job = await message({ type: 'START_ANALYSIS', posts: uploads });
       for (let i = 0; i < 100; i++) {
         stillHere();
         const status = await message({ type: 'ANALYSIS_STATUS', id: job.id });
         if (status.state === 'done') { response = status.result; break; }
         if (status.state === 'error') throw new Error(status.error);
-        await new Promise(resolve => setTimeout(resolve, 2000));
+        await new Promise(resolve => {
+          const timer = setTimeout(() => { cancelWait = null; resolve(); }, 2000);
+          cancelWait = () => { clearTimeout(timer); cancelWait = null; resolve(); };
+        });
       }
       stillHere();
       if (!response) throw new Error('Analysis took too long. OpenRouter may still finish the request.');
@@ -374,6 +422,7 @@ async function analyze(highlight = false) {
       else showError(e, highlight);
     }
   } finally {
+    cancelWait = null;
     busy = false;
     if (scanContext !== context && host) render();
   }
@@ -417,7 +466,9 @@ function showResults(data) {
       button.textContent = 'Save failed. Try again.';
     }
   });
-  shadow.getElementById('plan')?.addEventListener('click', () => message({ type: 'OPEN_JOURNAL', view: 'plans' }).catch(showError));
+  for (const button of shadow.querySelectorAll('.plan-nudge')) {
+    button.addEventListener('click', () => message({ type: 'OPEN_JOURNAL', view: 'plans', idea: button.dataset.idea || '' }).catch(showError));
+  }
   shadow.getElementById('again')?.addEventListener('click', () => analyze(highlight));
   shadow.getElementById('back-to-scan')?.addEventListener('click', backToScanOptions);
   shadow.getElementById('review-share')?.addEventListener('click', reviewShare);
@@ -536,7 +587,10 @@ function mount() {
   showScanOptions = false;
   host = document.createElement('evergreen-profile-widget'); host.setAttribute('aria-label', 'Touch Grass climate profile insights');
   shadow = host.attachShadow({ mode: 'open' });
-  host.addEventListener('pointerenter', () => clearTimeout(hoverTimer));
+  host.addEventListener('pointerenter', () => {
+    clearTimeout(hoverTimer);
+    host?.removeAttribute('data-closing');
+  });
   host.addEventListener('pointerleave', scheduleClose);
   host.addEventListener('focusin', keepWidgetOpen);
   document.documentElement.append(host);

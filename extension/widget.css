@@ -20,22 +20,24 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .text-link:hover { text-decoration: underline; }
 .error { padding: 11px; border-radius: 10px; background: #fff2e7; color: #9d6d4e !important; font-size: 11px !important; }
 .progress { height: 4px; background: #e7eddc; border-radius: 4px; overflow: hidden; margin: 16px 0; }
-.progress i { display: block; height: 100%; border-radius: 4px; background: #a4c476; transition: width .2s; }
+.progress i { display: block; height: 100%; border-radius: 4px; background: #a4c476; transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+.progress.indeterminate i { animation: progress-breathe 1.8s ease-in-out infinite; }
 .spinner { display: inline-block; vertical-align: middle; width: 12px; height: 12px; border: 1.5px solid #d1dfbc; border-top-color: #6f8c50; border-radius: 50%; margin-right: 5px; animation: spin 1s linear infinite; }
 .scroll { max-height: 300px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #d3dfbd transparent; margin-top: 10px; }
 .result-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 16px 8px; border-top: 1px solid #e5ebda; }
 .saved-state { color: #587246; font-size: 10px; text-decoration: underline; text-underline-offset: 2px; }
 .journal-button { margin-left: auto; padding: 5px 8px; border-radius: 7px; color: #4c683c; font-size: 11px; font-weight: 600; transition: background .15s; }
 .journal-button:hover { background: #edf2e5; text-decoration: underline; text-underline-offset: 2px; }
-.refresh-button { width: 27px; height: 27px; display: grid; place-items: center; border-radius: 8px; color: #7f936a; font-size: 21px; line-height: 1; }
-.refresh-button:hover { background: #edf2e5; }
+.refresh-button { width: 27px; height: 27px; display: grid; place-items: center; border-radius: 8px; color: #7f936a; font-size: 21px; line-height: 1; transition: background .15s, transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.refresh-button:hover { background: #edf2e5; transform: rotate(-28deg); }
 .collapsed { display: flex; align-items: center; gap: 8px; padding: 7px 11px 7px 7px; background: #fafbf7; border: 1px solid #e1e8d6; border-radius: 14px; box-shadow: 0 4px 16px #273c2010; font-size: 13px; font-weight: 650; letter-spacing: -.4px; white-space: nowrap; }
 .collapsed .grass-logo { width: 25px; height: 25px; }
 @keyframes spin { to { transform: rotate(360deg); } }
+@keyframes progress-breathe { 0%, 100% { opacity: .68; } 50% { opacity: 1; } }
 
 
-.profile-tooltip { display: none; padding: 12px 14px; margin-top: 5px; background: #f3f9e8; color: #193a28; border: 1px solid #d3e2c7; border-radius: 12px; }
-.collapsed:hover + .profile-tooltip, .collapsed:focus-visible + .profile-tooltip { display: block; }
+.profile-tooltip { opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(-4px); transition: opacity 160ms ease-out, transform 160ms ease-out, visibility 0s linear 160ms; padding: 12px 14px; margin-top: 5px; background: #f3f9e8; color: #193a28; border: 1px solid #d3e2c7; border-radius: 12px; }
+.collapsed:hover + .profile-tooltip, .collapsed:focus-visible + .profile-tooltip { opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0); transition-delay: 0s; }
 .share-form fieldset { margin: 0 0 10px; padding: 8px; border: 1px solid #d3e2c7; border-radius: 10px; }
 .share-form textarea { width: 100%; box-sizing: border-box; margin: 7px 0; font: inherit; }
 .share-photos { display: flex; gap: 6px; }
@@ -55,15 +57,22 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 :host([data-placement="left"]) .collapsed { margin-inline-start: auto; }
 
 :host([data-reveal="hover"]) .widget { animation: reveal-left 180ms ease-out both; }
+:host([data-closing="true"]) .widget { animation: close-left 140ms ease-in both; pointer-events: none; }
 
 @media (hover: hover) and (pointer: fine) {
-  :host([data-placement="left"]) .collapsed { opacity: 0; pointer-events: none; }
-  :host([data-placement="left"]) .collapsed:focus-visible { opacity: 1; pointer-events: auto; }
+  :host([data-placement="left"]) .collapsed { opacity: 0.92; pointer-events: auto; transition: opacity 160ms ease, transform 160ms ease; }
+  :host([data-placement="left"]) .collapsed:hover,
+  :host([data-placement="left"]) .collapsed:focus-visible { opacity: 1; }
 }
 
 @keyframes reveal-left {
   from { opacity: 0; transform: translateX(8px); }
   to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes close-left {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(6px); }
 }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

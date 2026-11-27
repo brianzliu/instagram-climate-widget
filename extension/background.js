@@ -136,7 +136,14 @@ async function handle(message, sender) {
     }
   }
   if (message.type === 'HEALTH') return request('/health');
-  if (message.type === 'OPEN_JOURNAL') return api.tabs.create({ url: api.runtime.getURL(message.view === 'plans' ? 'index.html#plans' : 'index.html#journal') }).then(() => ({ ok: true }));
+  if (message.type === 'OPEN_JOURNAL') {
+    const target = message.view === 'settings'
+      ? 'index.html#settings'
+      : message.view === 'plans'
+        ? (message.idea ? `index.html#plans?idea=${encodeURIComponent(String(message.idea).slice(0, 300))}` : 'index.html#plans')
+        : 'index.html#journal';
+    return api.tabs.create({ url: api.runtime.getURL(target) }).then(() => ({ ok: true }));
+  }
   if (['COLLECT_POST', 'COLLECT_HIGHLIGHT'].includes(message.type) && isInstagram(sender)) {
     return collectPost(message.url, sender.tab.id, message.maxPhotos, message.type === 'COLLECT_HIGHLIGHT');
   }

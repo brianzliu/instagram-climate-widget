@@ -5,13 +5,22 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Touch Grass</title>
   <style>
-    *{box-sizing:border-box}body{margin:0;width:320px;padding:25px;background:#fafbf7;color:#253e2e;font:13px/1.6 "Avenir Next",-apple-system,BlinkMacSystemFont,sans-serif}.brand{display:flex;align-items:center;gap:9px;font-size:23px;font-weight:750;letter-spacing:-1px}.brand img{width:56px;height:auto}h1{font-size:23px;line-height:1.25;letter-spacing:-.8px;margin:26px 0 10px;font-weight:650}p{color:#69776b;font-size:12px;margin:0 0 23px}button{border:0;cursor:pointer;width:100%;border-radius:12px;padding:12px;background:#daf59f;color:#253e2e;font:600 12px "Avenir Next",-apple-system,sans-serif;transition:transform .15s,background .15s}button:hover{background:#cdeb8f;transform:translateY(-1px)}button:focus-visible{outline:3px solid #708a4b;outline-offset:3px}.secondary{background:transparent;margin-top:6px;color:#657662}.secondary:hover{background:#edf1e7}.foot{font-size:10px;color:#7b887b;margin-top:20px;text-align:center}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+    *{box-sizing:border-box}body{margin:0;width:320px;padding:25px;background:#fafbf7;color:#253e2e;font:13px/1.6 "Avenir Next",-apple-system,BlinkMacSystemFont,sans-serif}.brand{display:flex;align-items:center;gap:9px;font-size:23px;font-weight:750;letter-spacing:-1px}.brand img{width:56px;height:auto}h1{font-size:23px;line-height:1.25;letter-spacing:-.8px;margin:26px 0 10px;font-weight:650}p{color:#69776b;font-size:12px;margin:0 0 18px}.quick-log{margin:0 0 18px}.quick-label{margin:0 0 8px;font-size:11px;font-weight:600;color:#4c683c}.quick-pills{display:flex;flex-wrap:wrap;gap:6px}.quick-pill{width:auto;border-radius:999px;padding:7px 11px;background:#eef3e4;font-size:11px}.quick-pill:hover{background:#e1ebd0}#quick-status{margin:8px 0 0;min-height:18px;font-size:11px;color:#4c683c}button{border:0;cursor:pointer;width:100%;border-radius:12px;padding:12px;background:#daf59f;color:#253e2e;font:600 12px "Avenir Next",-apple-system,sans-serif;transition:transform .15s,background .15s}button:hover{background:#cdeb8f;transform:translateY(-1px)}button:disabled{cursor:default;opacity:.6;transform:none}button:focus-visible{outline:3px solid #708a4b;outline-offset:3px}.secondary{background:transparent;margin-top:6px;color:#657662}.secondary:hover{background:#edf1e7}.foot{font-size:10px;color:#7b887b;margin-top:20px;text-align:center}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
   </style>
 </head>
 <body>
   <div class="brand"><img src="touch-grass-logo.png" alt="">Touch Grass</div>
   <h1>Scan an Instagram profile</h1>
   <p>Find Touch Grass beside the profile photo. Scan posts, then review the suggested actions in your journal.</p>
+  <section class="quick-log" aria-label="Quick log today">
+    <p class="quick-label">Quick log today</p>
+    <div class="quick-pills">
+      <button class="quick-pill" type="button" data-kind="bus">Transit</button>
+      <button class="quick-pill" type="button" data-kind="plant">Plant-based meal</button>
+      <button class="quick-pill" type="button" data-kind="reuse">Reused item</button>
+    </div>
+    <p role="status" id="quick-status"></p>
+  </section>
   <button id="journal">Open my journal ↗</button>
   <button class="secondary" id="settings">OpenRouter settings</button>
   <div class="foot">Your journal stays on this device.</div>

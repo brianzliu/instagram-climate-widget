@@ -20,7 +20,7 @@ test('profile widget scans and saves posts, showing only dated actions', async (
   await page.evaluate(({image, answer, avatarUrl}) => {
     window.requests=[];window.saved=[];window.edited=false;
     window.chrome={runtime:{sendMessage:async data=>{window.requests.push(data.type);
-      if(data.type==='OPEN_JOURNAL') { window.journalView = data.view || 'journal'; return {ok:true}; }
+      if(data.type==='OPEN_JOURNAL') { window.journalView = data.view || 'journal'; window.journalIdea = data.idea ?? null; return {ok:true}; }
       if(data.type==='HEALTH') return {configured:true,model:'test/vision',analysisPolicyVersion:window.analysisPolicyVersion};
       if(data.type==='COLLECT_POST') return {caption:window.edited && data.url.endsWith('/post0/') ? 'Traded leftovers after a hike.' : 'A vegan lunch.',captionSource:'post heading',publishedAt:'2024-02-29T18:00:00Z',dateSource:'post permalink time',images:[{url:'https://media.cdninstagram.com/photo.jpg'}],warnings:[],isVideo:false};
       if(data.type==='CAPTURE_PROFILE_AVATAR' && data.url===avatarUrl) return {avatar:window.avatar};
@@ -45,6 +45,7 @@ test('profile widget scans and saves posts, showing only dated actions', async (
   await expect(widget.locator('.nudge')).toContainText('Try taking bulky waste to a collection site.');
   await widget.getByRole('button', { name: /Plan a change privately/ }).click();
   expect(await page.evaluate(() => journalView)).toBe('plans');
+  expect(await page.evaluate(() => journalIdea)).toBe('Try taking bulky waste to a collection site.');
   expect(await page.evaluate(()=>requests.filter(r=>r==='COLLECT_POST').length)).toBe(10);
   expect(await page.evaluate(()=>sentPosts.every(p=>p.caption==='A vegan lunch.'&&p.images[0].startsWith('data:image/jpeg;base64,')))).toBe(true);
   expect(await page.evaluate(() => saved[0].posts[0].caption)).toBe('A vegan lunch.');
@@ -58,6 +59,7 @@ test('profile widget scans and saves posts, showing only dated actions', async (
   expect(await page.evaluate(() => saved[0].avatar)).toMatch(/^data:image\/jpeg;base64,/);
   expect(await page.evaluate(() => JSON.stringify(sentPosts).includes(avatar))).toBe(false);
   await expect(page.locator('touch-grass-scanned')).toHaveCount(10);
+  await expect(page.locator('touch-grass-scanned').first()).toHaveAttribute('title', /^Last scan: /);
   const secondTile = page.locator('a[href="/p/post1/"]');
   await secondTile.evaluate(tile => tile.querySelector('touch-grass-scanned').remove());
   await expect(secondTile.locator('touch-grass-scanned')).toHaveCount(1);
@@ -68,6 +70,7 @@ test('profile widget scans and saves posts, showing only dated actions', async (
   expect(await page.evaluate(() => saved.at(-1).coverage.reused)).toBe(9);
   expect(await page.evaluate(() => sentPosts.map(post => post.caption))).toEqual(['Traded leftovers after a hike.']);
   await expect(page.locator('touch-grass-scanned')).toHaveCount(10);
+  await expect(page.locator('touch-grass-scanned').first()).toHaveAttribute('title', /^Last scan: /);
 
   await page.evaluate(version => { window.analysisPolicyVersion = version; }, ANALYSIS_POLICY_VERSION);
   await widget.getByRole('button', { name: 'Scan for changes' }).click();
@@ -83,6 +86,7 @@ test('profile widget scans and saves posts, showing only dated actions', async (
   await expect(widget.getByRole('button', { name: 'Scan highlights', exact: true })).toBeVisible();
   await expect(widget.getByRole('button', { name: 'Open journal', exact: true })).toBeVisible();
   await expect(page.locator('touch-grass-scanned')).toHaveCount(10);
+  await expect(page.locator('touch-grass-scanned').first()).toHaveAttribute('title', /^Last scan: /);
   expect(await page.evaluate(() => saved.length)).toBe(3);
   await page.evaluate(()=>{history.pushState({},'', '/anotherprofile/'); document.querySelector('header h2').textContent='anotherprofile';});
   await expect(widget.getByRole('button', { name: 'Scan posts', exact: true })).toBeVisible();
@@ -133,10 +137,14 @@ test('collector selects the largest allowed srcset photo on each carousel slide'
 
 test('unconfigured OpenRouter shows a setup error without collecting posts', async ({ page }) => {
   await page.route('https://www.instagram.com/**',r=>r.fulfill({contentType:'text/html',body:profileHTML}));await page.goto('https://www.instagram.com/sample/');
-  await page.evaluate(()=>{window.requests=[];window.chrome={runtime:{sendMessage:async data=>{requests.push(data.type);return {configured:false};}},storage:{local:{get:async()=>({})}}};});
+  await page.evaluate(()=>{window.requests=[];window.opened=[];window.chrome={runtime:{sendMessage:async data=>{requests.push(data.type);if(data.type==='OPEN_JOURNAL')opened.push(data);return {configured:false};}},storage:{local:{get:async()=>({})}}};});
   await page.addScriptTag({content:await readFile('dist/chromium/content.js','utf8')});const widget=page.locator('evergreen-profile-widget');
   await widget.getByRole('button',{name:'Scan posts'}).click();await expect(widget.getByRole('alert')).toContainText('OPENROUTER_API_KEY');
+  const openSettings = widget.getByRole('button', { name: 'Open settings' });
+  await expect(openSettings).toBeVisible();
   await expect(widget.getByRole('button', { name: 'Open journal', exact: true })).toBeVisible();
+  await openSettings.click();
+  expect(await page.evaluate(() => opened)).toEqual([{ type: 'OPEN_JOURNAL', view: 'settings' }]);
   expect(await page.evaluate(()=>requests.includes('COLLECT_POST'))).toBe(false);
 });
 
@@ -211,8 +219,10 @@ test('shared tooltip and matching post revisions work without a model or photo d
   await page.addScriptTag({ content: await readFile('dist/chromium/content.js', 'utf8') });
   const widget = page.locator('evergreen-profile-widget');
   const open = widget.getByRole('button', { name: 'Open Touch Grass' });
-  await open.hover();
   const tooltip = widget.getByRole('tooltip');
+  await expect(tooltip).toBeHidden();
+  await open.hover();
+  await expect(tooltip).toBeVisible();
   await expect(tooltip.locator('li')).toHaveCount(3);
   await expect(tooltip.locator('li').first()).toContainText('Aug. 2026: Joined a park cleanup.');
   await open.click();
@@ -220,6 +230,7 @@ test('shared tooltip and matching post revisions work without a model or photo d
   await expect(widget.getByRole('link', { name: 'Saved to journal' })).toBeVisible();
   await expect(widget.locator('.action-list strong').first()).toHaveText('Aug. 2026');
   await expect(page.locator('touch-grass-scanned')).toHaveCount(10);
+  await expect(page.locator('touch-grass-scanned').first()).toHaveAttribute('title', /^Last scan: /);
   expect(await page.evaluate(() => sharedRequests.filter(type => ['START_ANALYSIS', 'FETCH_IMAGE', 'SHARE_POSTS'].includes(type)))).toEqual([]);
 });
 
@@ -272,7 +283,7 @@ test('the avatar reveals the widget on the left, with keyboard and narrow-screen
   await expect(widget).toHaveAttribute('data-placement', 'left');
   const panel = widget.locator('.widget');
   const open = widget.getByRole('button', { name: 'Open Touch Grass' });
-  await expect(open).toHaveCSS('opacity', '0');
+  await expect(open).toHaveCSS('opacity', '0.92');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await avatar.hover();
   await expect(panel).toBeVisible();
@@ -384,4 +395,43 @@ test('Scan highlights uses visible profile links, sends capped images, and saves
   expect(result.sent[0].images[0]).toMatch(/^data:image\/jpeg;base64,/);
   expect(result.saved.posts[0]).toMatchObject({ sourceType: 'highlight', highlightTitle: 'Outdoors', publishedDate: null });
   expect(result.saved.posts[0]).not.toHaveProperty('images');
+});
+
+test('progress view updates in place and supports canceling while polling analysis status', async ({ page }) => {
+  await page.route('https://www.instagram.com/**', route => route.fulfill({ contentType: 'text/html', body: profileHTML }));
+  await page.goto('https://www.instagram.com/sample/');
+  await page.evaluate(image => {
+    let releaseFirstPost;
+    window.firstPostReady = new Promise(resolve => { releaseFirstPost = resolve; });
+    window.releaseFirstPost = releaseFirstPost;
+    let firstCollect = true;
+    window.chrome = {
+      runtime: { sendMessage: async message => {
+        switch (message.type) {
+          case 'HEALTH': return { configured: true };
+          case 'COLLECT_POST':
+            if (firstCollect) { firstCollect = false; await window.firstPostReady; }
+            return { caption: 'A vegan lunch.', captionSource: 'post heading', images: [{ url: 'https://media.cdninstagram.com/photo.jpg' }], warnings: [], isVideo: false };
+          case 'FETCH_IMAGE': return { dataUrl: image, originalBytes: 100 };
+          case 'START_ANALYSIS': return { id: '11111111-1111-4111-8111-111111111111' };
+          case 'ANALYSIS_STATUS': return { state: 'pending' };
+          default: return { ok: true };
+        }
+      } },
+      storage: { local: { get: async () => ({}) } },
+    };
+  }, IMAGE);
+  await page.addScriptTag({ content: await readFile('dist/chromium/content.js', 'utf8') });
+  const widget = page.locator('evergreen-profile-widget');
+  await widget.getByRole('button', { name: 'Scan posts' }).click();
+  const spinner = widget.locator('[data-view="progress"] .spinner');
+  await expect(widget.getByRole('button', { name: 'Cancel collection' })).toBeVisible();
+  await spinner.evaluate(el => { el.__preserved = true; });
+  await page.evaluate(() => window.releaseFirstPost());
+  const stopButton = widget.getByRole('button', { name: 'Stop waiting' });
+  await expect(stopButton).toBeVisible();
+  await expect(widget.locator('.progress.indeterminate')).toBeVisible();
+  expect(await spinner.evaluate(el => el.__preserved)).toBe(true);
+  await stopButton.click();
+  await expect(widget.getByRole('button', { name: 'Scan posts' })).toBeVisible();
 });
