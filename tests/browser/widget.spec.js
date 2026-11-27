@@ -35,6 +35,9 @@ test('profile widget scans and saves posts, showing only dated actions', async (
   await page.addScriptTag({content:await readFile('dist/chromium/content.js','utf8')});
   const widget=page.locator('evergreen-profile-widget');
   await expect(widget.getByRole('button',{name:'Scan posts'})).toBeVisible();
+  await widget.getByRole('button', { name: 'Open journal', exact: true }).click();
+  expect(await page.evaluate(() => journalView)).toBe('journal');
+  await page.evaluate(() => { window.journalView = null; });
   await widget.getByRole('button',{name:'Scan posts'}).click();
   await expect(widget.locator('.action-list strong').first()).toHaveText('Feb. 2024');
   await expect(widget.getByText('@sample', { exact: false })).toHaveCount(0);
@@ -78,6 +81,7 @@ test('profile widget scans and saves posts, showing only dated actions', async (
   await backToScan.press('Enter');
   await expect(widget.getByRole('button', { name: 'Scan posts', exact: true })).toBeFocused();
   await expect(widget.getByRole('button', { name: 'Scan highlights', exact: true })).toBeVisible();
+  await expect(widget.getByRole('button', { name: 'Open journal', exact: true })).toBeVisible();
   await expect(page.locator('touch-grass-scanned')).toHaveCount(10);
   expect(await page.evaluate(() => saved.length)).toBe(3);
   await page.evaluate(()=>{history.pushState({},'', '/anotherprofile/'); document.querySelector('header h2').textContent='anotherprofile';});
@@ -132,6 +136,7 @@ test('unconfigured OpenRouter shows a setup error without collecting posts', asy
   await page.evaluate(()=>{window.requests=[];window.chrome={runtime:{sendMessage:async data=>{requests.push(data.type);return {configured:false};}},storage:{local:{get:async()=>({})}}};});
   await page.addScriptTag({content:await readFile('dist/chromium/content.js','utf8')});const widget=page.locator('evergreen-profile-widget');
   await widget.getByRole('button',{name:'Scan posts'}).click();await expect(widget.getByRole('alert')).toContainText('OPENROUTER_API_KEY');
+  await expect(widget.getByRole('button', { name: 'Open journal', exact: true })).toBeVisible();
   expect(await page.evaluate(()=>requests.includes('COLLECT_POST'))).toBe(false);
 });
 

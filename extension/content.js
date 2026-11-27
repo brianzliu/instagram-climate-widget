@@ -86,15 +86,25 @@ function actionList(actions) {
   </li>`).join('')}</ul>`;
 }
 
+const JOURNAL_FOOTER = '<div class="result-actions"><button class="journal-button" id="journal" type="button">Open journal <span aria-hidden="true">↗</span></button></div>';
+
+function bindJournalButton() {
+  shadow.getElementById('journal')?.addEventListener('click', event => {
+    event.preventDefault();
+    message({ type: 'OPEN_JOURNAL' }).catch(showError);
+  });
+}
+
 function render() {
   if (!shadow) return;
   if (result && !showScanOptions) return showResults(result);
   const shared = actionList(sharedActions());
   shell(`${shared ? `<div class="action-scroll">${shared}</div>` : ''}
     <button class="primary" id="analyze" ${busy ? 'disabled' : ''}>${busy ? '<span class="spinner"></span>Scanning…' : 'Scan posts'}</button>
-    <button class="secondary highlight-scan" id="highlights" ${busy ? 'disabled' : ''}>Scan highlights</button>`);
+    <button class="secondary highlight-scan" id="highlights" ${busy ? 'disabled' : ''}>Scan highlights</button>`, JOURNAL_FOOTER);
   shadow.getElementById('analyze')?.addEventListener('click', () => analyze());
   shadow.getElementById('highlights')?.addEventListener('click', () => analyze(true));
+  bindJournalButton();
 }
 
 function backToScanOptions(event) {
@@ -145,9 +155,10 @@ function showProgress(label, completed, total = 10) {
 }
 function showError(error, highlight = false) {
   if (!shadow) return;
-  shell(`<p class="error" role="alert">${escape(error.message || error)}</p><button class="primary" id="retry">Try again</button><button class="text-link highlight-scan" id="back-to-scan">Back</button>`);
+  shell(`<p class="error" role="alert">${escape(error.message || error)}</p><button class="primary" id="retry">Try again</button><button class="text-link highlight-scan" id="back-to-scan">Back</button>`, JOURNAL_FOOTER);
   shadow.getElementById('retry')?.addEventListener('click', () => analyze(highlight));
   shadow.getElementById('back-to-scan')?.addEventListener('click', backToScanOptions);
+  bindJournalButton();
 }
 
 async function captureProfileAvatar(photo) {
@@ -393,10 +404,7 @@ function showResults(data) {
     ${shareCandidates.length ? '<button class="secondary" id="review-share">Review & share photos</button>' : ''}
     <button class="secondary highlight-scan" id="back-to-scan">Back to scan options</button>`, footer);
 
-  shadow.getElementById('journal')?.addEventListener('click', event => {
-    event.preventDefault();
-    message({ type: 'OPEN_JOURNAL' }).catch(showError);
-  });
+  bindJournalButton();
   shadow.getElementById('save')?.addEventListener('click', async event => {
     const button = event.currentTarget;
     button.disabled = true;

@@ -25,6 +25,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .scroll { max-height: 300px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #d3dfbd transparent; margin-top: 10px; }
 .result-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 16px 8px; border-top: 1px solid #e5ebda; }
 .saved-state { color: #587246; font-size: 10px; text-decoration: underline; text-underline-offset: 2px; }
+.journal-button { margin-left: auto; padding: 5px 8px; border-radius: 7px; color: #4c683c; font-size: 11px; font-weight: 600; transition: background .15s; }
+.journal-button:hover { background: #edf2e5; text-decoration: underline; text-underline-offset: 2px; }
 .refresh-button { width: 27px; height: 27px; display: grid; place-items: center; border-radius: 8px; color: #7f936a; font-size: 21px; line-height: 1; }
 .refresh-button:hover { background: #edf2e5; }
 .collapsed { display: flex; align-items: center; gap: 8px; padding: 7px 11px 7px 7px; background: #fafbf7; border: 1px solid #e1e8d6; border-radius: 14px; box-shadow: 0 4px 16px #273c2010; font-size: 13px; font-weight: 650; letter-spacing: -.4px; white-space: nowrap; }
