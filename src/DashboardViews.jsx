@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ArrowUpRight, CalendarDays, Download, Sparkles, Sprout } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, Download, Instagram, Sparkles, Sprout } from 'lucide-react';
 import { CATEGORIES, chartBuckets, dateKey, periodRange } from './domain.js';
 import { longestDayStreak } from './profile-comparison.js';
 import { ClimateComparison } from './ClimateComparison.jsx';
@@ -96,12 +96,14 @@ function TrendChart({ actions, anchor, period }) {
 export function Overview({
   actions,
   journal,
-  handle: _handle,
+  handle = '',
   anchor,
   period,
   demo,
   celebrateKey,
   lastAddedId,
+  unloggedObservations = [],
+  onReviewObservations,
   onOpenRecap,
   onOpenCommunity,
   onQuickLog,
@@ -193,6 +195,20 @@ export function Overview({
         ))}
       </div>
     </div>}
+    {!demo && unloggedObservations.length > 0 && onReviewObservations && (
+      <div className="overview-review-bar">
+        <div className="overview-review-copy">
+          <Instagram size={17} aria-hidden="true" />
+          <span>
+            <strong>{unloggedObservations.length} scanned {unloggedObservations.length === 1 ? 'post' : 'posts'}</strong>
+            {handle ? ` from @${handle}` : ''} ready to review &amp; add
+          </span>
+        </div>
+        <button type="button" className="button secondary" onClick={onReviewObservations}>
+          Review &amp; add ({unloggedObservations.length})
+        </button>
+      </div>
+    )}
     <div className="overview-feature-row">
       <section className="overview-trend" aria-labelledby="trend-heading">
         <h2 id="trend-heading">Over time</h2>

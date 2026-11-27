@@ -113,6 +113,33 @@
   border-color: #a6c473;
 }
 
+.overview-review-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-top: 12px;
+  padding: 11px 16px;
+  border: 1px solid #c9d9ab;
+  border-radius: 16px;
+  background: #f4f9e8;
+}
+
+.overview-review-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: .92rem;
+}
+
+.overview-review-copy svg {
+  flex: none;
+  color: var(--green);
+}
+
 .overview-quick-chip.just-logged {
   background: var(--accent);
   border-color: #8eb353;

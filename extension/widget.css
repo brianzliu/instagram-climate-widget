@@ -132,3 +132,14 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .popover-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
 .popover-actions .primary, .popover-actions .secondary { width: auto; flex: 1; padding: 7px 10px; border-radius: 9px; font-size: 11px; }
 .popover-logged { display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border-radius: 999px; background: #edf3e2; color: #426a53; font-size: 11px; font-weight: 650; }
+.batch-log-cta { width: 100%; margin: 0 0 9px; }
+.batch-log-form { display: grid; gap: 8px; }
+.batch-log-older { display: flex; align-items: flex-start; gap: 7px; font-size: 11px; color: #3d5c43; background: #f2f6ea; border: 1px solid #dce6ce; border-radius: 9px; padding: 7px 9px; cursor: pointer; }
+.batch-log-older input { margin: 2px 0 0; accent-color: #56763e; }
+.batch-log-list { display: grid; gap: 6px; max-height: 220px; overflow-y: auto; scrollbar-width: thin; }
+.batch-log-item { display: grid; gap: 5px; padding: 8px 9px; border-radius: 10px; background: #f2f6ea; border: 1px solid #dce6ce; font-size: 11px; }
+.batch-log-check { display: flex; align-items: flex-start; gap: 7px; font-weight: 600; color: #294b35; cursor: pointer; }
+.batch-log-check input { margin: 2px 0 0; accent-color: #56763e; }
+.batch-log-meta { color: #6a7d5c; font-size: 10px; font-weight: 500; }
+.batch-log-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
+.batch-log-controls select, .batch-log-controls input { padding: 4px 6px; border-radius: 6px; border: 1px solid #d3dfbd; background: #fff; color: #294b35; font: inherit; font-size: 11px; }

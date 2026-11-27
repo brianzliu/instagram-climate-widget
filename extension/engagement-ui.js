@@ -1,4 +1,5 @@
 import { ACTIONS, CATEGORIES, classifyCaption, createAction, dateKey } from '../src/domain.js';
+import { instagramStoryTarget } from '../src/instagram-highlight.js';
 import { normalizeInstagramHandle, PROFILE_REACTIONS } from '../src/profile-comparison.js';
 
 const defaultEscape = text =>
@@ -18,9 +19,15 @@ export const REACTION_LABELS = {
   useful: 'Useful',
 };
 
-export function postIdFromUrl(url) {
+export function postIdFromUrl(url, post = null) {
   if (typeof url !== 'string' || !url) return null;
   try {
+    const target = instagramStoryTarget(url);
+    if (target?.kind === 'highlight') return `instagram:highlight-${target.id}`;
+    if (target?.kind === 'story') {
+      const day = post?.publishedDate || (typeof post?.analyzedAt === 'string' ? post.analyzedAt.slice(0, 10) : '') || dateKey();
+      return `instagram:story-${target.username}-${day}`;
+    }
     const pathname = url.startsWith('http') ? new URL(url).pathname : url;
     const match = POST_PATH_RE.exec(pathname);
     return match ? `instagram:${match[2]}` : null;

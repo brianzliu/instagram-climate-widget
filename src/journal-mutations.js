@@ -2,6 +2,7 @@ import { blankJournal, createAction, dateKey } from './domain.js';
 import { comparisonDetails } from './climate-facts.js';
 import { isCompressedPhoto, photoLimit } from './action-photos.js';
 import { GALLERY_LIMIT } from './gallery-analysis.js';
+import { INSTAGRAM_SOURCE_POST_ID_RE } from './observation-actions.js';
 import { normalizeInstagramHandle, PROFILE_REACTIONS } from './profile-comparison.js';
 
 export function editJournal(journal, edit) {
@@ -108,6 +109,36 @@ export function editJournal(journal, edit) {
     });
     return additions.length ? { ...journal, actions: [...journal.actions, ...additions] } : journal;
   }
+  if (edit.type === 'addInstagramActions') {
+    const { actions } = edit;
+    if (!Array.isArray(actions) || !actions.length || actions.length > 50) {
+      throw new Error('Choose valid Instagram actions for your journal.');
+    }
+    const ids = new Set(journal.actions.map(action => action.id));
+    const posts = new Set(journal.actions.map(action => action.sourcePostId).filter(Boolean));
+    const additions = [];
+    for (const raw of actions) {
+      if (!raw || raw.source !== 'instagram' || !INSTAGRAM_SOURCE_POST_ID_RE.test(raw.sourcePostId || '')) {
+        throw new Error('Choose valid Instagram actions for your journal.');
+      }
+      const created = createAction({
+        kind: raw.kind,
+        title: raw.title,
+        date: raw.date,
+        note: typeof raw.note === 'string' ? raw.note : '',
+        source: 'instagram',
+        sourcePostId: raw.sourcePostId,
+        comparisonTopic: raw.comparisonTopic,
+        tripMiles: raw.tripMiles,
+      });
+      const id = typeof raw.id === 'string' && /^[a-f\d-]{36}$/i.test(raw.id) ? raw.id : created.id;
+      if (ids.has(id) || posts.has(created.sourcePostId)) continue;
+      ids.add(id);
+      posts.add(created.sourcePostId);
+      additions.push({ ...created, id });
+    }
+    return additions.length ? { ...journal, actions: [...journal.actions, ...additions] } : journal;
+  }
   if (edit.type === 'importActions') {
     if (edit.data?.mode !== 'personal' || !Array.isArray(edit.data.actions) || edit.data.actions.length > 20000) {
       throw new Error('Choose a personal Touch Grass journal export.');
@@ -119,7 +150,7 @@ export function editJournal(journal, edit) {
         || typeof action.title !== 'string' || !action.title.trim()
         || typeof action.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(action.date)
         || dateKey(new Date(`${action.date}T12:00:00`)) !== action.date || action.date > dateKey()) return [];
-      const sourcePostId = /^instagram:[\w-]{1,64}$/.test(action.sourcePostId || '') ? action.sourcePostId : null;
+      const sourcePostId = INSTAGRAM_SOURCE_POST_ID_RE.test(action.sourcePostId || '') ? action.sourcePostId : null;
       if (ids.has(action.id) || (sourcePostId && posts.has(sourcePostId))) return [];
       ids.add(action.id);
       if (sourcePostId) posts.add(sourcePostId);

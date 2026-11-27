@@ -6,7 +6,8 @@ import { gridRevision, highlightTrayRevision, matchesGridRevision, postRevision 
 import styles from './widget.css';
 import grassLogo from '../public/touch-grass-logo.png';
 import { MAX_ANALYSIS_PHOTOS, MAX_PHOTOS_PER_POST, MAX_PROFILE_POSTS } from '../src/analysis-limits.js';
-import { createAction } from '../src/domain.js';
+import { ACTIONS, createAction, dateKey, monthRange } from '../src/domain.js';
+import { inferObservationAction } from '../src/observation-actions.js';
 import { normalizeInstagramHandle } from '../src/profile-comparison.js';
 import {
   bindInlineLogForm,
@@ -656,7 +657,7 @@ function showResults(data) {
     const source = data.posts[finding.index - 1];
     if (!source || source.stale || !['supportive', 'higherImpact'].includes(finding.signal) || !finding.observation?.trim()) return [];
     const category = inferPostCategory(finding, source);
-    const postId = postIdFromUrl(source.url);
+    const postId = postIdFromUrl(source.url, { ...source, analyzedAt: source.analyzedAt || data.analyzedAt });
     return [{
       text: source.highlightTitle ? `${source.highlightTitle} · ${finding.observation.trim()}` : finding.observation.trim(),
       source,
@@ -675,6 +676,12 @@ function showResults(data) {
     ? allDisplayActions.filter(action => action.category === selectedTheme)
     : allDisplayActions;
   const actions = actionList(filteredActions, { isOwnProfile });
+  const unloggedOwnItems = isOwnProfile
+    ? allDisplayActions.filter(item => !item.nudge && item.postId && !loggedPostIds.has(item.postId))
+    : [];
+  const batchLogCta = unloggedOwnItems.length > 0
+    ? `<button class="primary batch-log-cta" id="review-all-log" type="button">Review &amp; log (${unloggedOwnItems.length})</button>`
+    : '';
   const sharedThemes = !isOwnProfile ? sharedThemesForScan(data, personalJournal) : [];
   const contextBar = isOwnProfile
     ? '<div class="context-bar"><span class="shared-themes-pill">Your profile</span></div>'
@@ -699,12 +706,13 @@ function showResults(data) {
       ? `<a class="saved-state" id="journal" href="${escape(journalUrl)}"><span aria-hidden="true">✓ </span>Saved to journal <span aria-hidden="true">↗</span></a>`
       : '<button class="text-link" id="save">Retry saving to journal</button>'}
   </div>`;
-  shell(`${contextBar}${themeChips}${actions ? `<div class="action-scroll">${actions}</div>` : '<p class="empty-result">No climate actions spotted.</p>'}${reactionBar}
+  shell(`${contextBar}${batchLogCta}${themeChips}${actions ? `<div class="action-scroll">${actions}</div>` : '<p class="empty-result">No climate actions spotted.</p>'}${reactionBar}
     ${missing ? `<p role="status">${missing} ${item}${missing === 1 ? '' : 's'} couldn't be checked. Tap ↻ to retry.</p>` : ''}
     ${shareCandidates.length ? '<button class="secondary" id="review-share">Share photos</button>' : ''}
     <button class="secondary highlight-scan" id="back-to-scan">Back</button>`, footer);
 
   bindJournalButton();
+  shadow.getElementById('review-all-log')?.addEventListener('click', () => reviewBatchLog(data, unloggedOwnItems));
   shadow.getElementById('save')?.addEventListener('click', async event => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -807,6 +815,107 @@ function showResults(data) {
   }));
   shadow.getElementById('back-to-scan')?.addEventListener('click', backToScanOptions);
   shadow.getElementById('review-share')?.addEventListener('click', reviewShare);
+}
+
+function reviewBatchLog(data, items) {
+  keepWidgetOpen();
+  const today = dateKey();
+  const currentMonthStart = monthRange(new Date()).start;
+  const rows = items.map(item => ({
+    item,
+    ...inferObservationAction({
+      ...item.source,
+      finding: item.finding,
+    }),
+  }));
+  const olderCount = rows.filter(row => row.isBeforeCurrentMonth).length;
+  const renderRows = () => rows.map(({ item, kind, title, originalDate, suggestedDate }, index) => {
+    const isCustom = kind === 'custom';
+    const optionsHtml = [
+      ...ACTIONS.map(action => `<option value="${escape(action.id)}"${action.id === kind ? ' selected' : ''}>${escape(action.label)}</option>`),
+      `<option value="custom"${isCustom ? ' selected' : ''}>Write my own</option>`,
+    ].join('');
+    return `<div class="batch-log-item">
+      <label class="batch-log-check">
+        <input type="checkbox" name="include" value="${index}" checked>
+        <span>${escape(item.text)}<span class="batch-log-meta"> · ${escape(originalDate || 'No date')}</span></span>
+      </label>
+      <div class="batch-log-controls">
+        <select data-batch-kind="${index}" aria-label="Action for post ${index + 1}">${optionsHtml}</select>
+        <input type="date" data-batch-date="${index}" aria-label="Date for post ${index + 1}" value="${escape(suggestedDate)}" max="${escape(today)}">
+      </div>
+      <input type="text" data-batch-title="${index}" aria-label="Description for post ${index + 1}" maxlength="600" value="${escape(title)}"${isCustom ? '' : ' hidden'}>
+    </div>`;
+  }).join('');
+
+  shell(`<h2>Review &amp; log</h2>
+    <p>Confirm posts to add to your journal actions.</p>
+    <form id="batch-log-form" class="batch-log-form">
+      ${olderCount > 0 ? `<label class="batch-log-older"><input type="checkbox" id="batch-use-today"><span>Use today’s date (${escape(today)}) for ${olderCount} older ${olderCount === 1 ? 'post' : 'posts'}</span></label>` : ''}
+      <div class="batch-log-list">${renderRows()}</div>
+      <p class="inline-log-error" id="batch-log-error" role="alert" hidden></p>
+      <button type="submit" class="primary" id="save-batch-log">Add ${rows.length} to journal</button>
+      <button type="button" class="secondary" id="cancel-batch-log">Back</button>
+    </form>`);
+
+  const form = shadow.getElementById('batch-log-form');
+  const submitBtn = shadow.getElementById('save-batch-log');
+  const errorEl = shadow.getElementById('batch-log-error');
+  const syncButtonCount = () => {
+    const count = form.querySelectorAll('input[name="include"]:checked').length;
+    submitBtn.disabled = count === 0;
+    submitBtn.textContent = count ? `Add ${count} to journal` : 'Add to journal';
+  };
+  form.addEventListener('change', event => {
+    if (event.target.matches('select[data-batch-kind]')) {
+      const idx = event.target.dataset.batchKind;
+      const titleInput = form.querySelector(`input[data-batch-title="${idx}"]`);
+      if (titleInput) titleInput.hidden = event.target.value !== 'custom';
+    }
+    if (event.target.id === 'batch-use-today') {
+      const checked = event.target.checked;
+      rows.forEach((row, index) => {
+        if (!row.originalDate || row.originalDate >= currentMonthStart) return;
+        const dateInput = form.querySelector(`input[data-batch-date="${index}"]`);
+        if (dateInput) dateInput.value = checked ? today : row.originalDate;
+      });
+    }
+    if (event.target.matches('input[name="include"]')) syncButtonCount();
+  });
+  shadow.getElementById('cancel-batch-log')?.addEventListener('click', () => showResults(data));
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    errorEl.hidden = true;
+    submitBtn.disabled = true;
+    try {
+      const checked = [...form.querySelectorAll('input[name="include"]:checked')].map(el => Number(el.value));
+      const actions = checked.map(index => {
+        const row = rows[index];
+        const kind = form.querySelector(`select[data-batch-kind="${index}"]`)?.value || row.kind;
+        const date = form.querySelector(`input[data-batch-date="${index}"]`)?.value || row.suggestedDate;
+        const rawTitle = form.querySelector(`input[data-batch-title="${index}"]`)?.value?.trim() || row.title;
+        return createAction({
+          kind,
+          title: rawTitle,
+          date,
+          source: 'instagram',
+          sourcePostId: row.item.postId,
+        });
+      });
+      await message({
+        type: 'EDIT_JOURNAL',
+        mode: 'personal',
+        edit: { type: 'addInstagramActions', actions },
+      });
+      for (const action of actions) loggedPostIds.add(action.sourcePostId);
+      updateMarkers();
+      showResults(data);
+    } catch (error) {
+      errorEl.textContent = error?.message || 'Could not save actions.';
+      errorEl.hidden = false;
+      syncButtonCount();
+    }
+  });
 }
 
 function reviewShare() {
@@ -982,26 +1091,35 @@ observer.observe(document.documentElement, { childList: true, subtree: true, att
 window.addEventListener('scroll', positionWidget, { passive: true }); window.addEventListener('resize', positionWidget);
 api.storage.onChanged?.addListener((changes, area) => {
   if (area !== 'local') return;
+  let needsRender = false;
   if (changes['touch-grass:instagram-handle']) {
     ownHandle = normalizeInstagramHandle(changes['touch-grass:instagram-handle'].newValue || '');
+    needsRender = true;
   }
   const personal = changes['evergreen:personal:v1'];
-  if (!personal || !currentUsername || busy) return;
-  const journal = personal.newValue;
-  personalJournal = journal || null;
-  loggedPostIds.clear();
-  for (const action of journal?.actions || []) {
-    if (action?.sourcePostId) loggedPostIds.add(action.sourcePostId);
-  }
-  historical = new Map((journal?.observedPosts || []).filter(post => post.username === currentUsername)
-    .map(post => [post.url, { post, finding: post.finding }]));
-  if (result && result.savedToJournal) {
-    const saved = journal?.observations?.find(item => item.id === result.id);
-    if (!saved || saved.posts.some((post, i) => post.stale && !result.posts[i]?.stale)) {
-      result = saved || null;
-      render();
+  if (!currentUsername || busy) return;
+  if (personal) {
+    const journal = personal.newValue;
+    personalJournal = journal || null;
+    const prevLogged = [...loggedPostIds].sort().join(',');
+    loggedPostIds.clear();
+    for (const action of journal?.actions || []) {
+      if (action?.sourcePostId) loggedPostIds.add(action.sourcePostId);
     }
+    if ([...loggedPostIds].sort().join(',') !== prevLogged) needsRender = true;
+    historical = new Map((journal?.observedPosts || []).filter(post => post.username === currentUsername)
+      .map(post => [post.url, { post, finding: post.finding }]));
+    if (result && result.savedToJournal) {
+      const saved = journal?.observations?.find(item => item.id === result.id);
+      if (!saved || saved.posts.some((post, i) => post.stale && !result.posts[i]?.stale)) {
+        result = saved || null;
+        needsRender = true;
+      }
+    }
+    updateMarkers();
   }
-  updateMarkers();
+  if (needsRender && result && !showScanOptions && !activeLogPostId && !shadow?.getElementById('batch-log-form')) {
+    render();
+  }
 });
 mount();

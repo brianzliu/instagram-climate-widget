@@ -49,6 +49,7 @@ export default function ProfileObservations({
   handle,
   journalActions = [],
   onAddAction,
+  onBatchAdd,
   onPlanIdea,
   onCompare,
   onDeleteProfile,
@@ -87,6 +88,9 @@ export default function ProfileObservations({
   return <div className="observation-list">{[...groups].map(([username, entries], index) => {
     const isCollapsed = collapsed.has(username);
     const isMine = Boolean(normalizedHandle && username === normalizedHandle);
+    const pendingCount = isMine
+      ? entries.filter(post => !post.stale && post.finding?.signal === 'supportive' && !loggedPostIds.has(post.id)).length
+      : 0;
     return <section className="observation-profile" key={username} style={{ '--stagger': index }}>
       <header className="observation-heading" style={{ flexWrap: 'wrap' }}>
         <ProfileAvatar username={username} avatar={avatars.get(username)} />
@@ -98,6 +102,9 @@ export default function ProfileObservations({
           </span>
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          {pendingCount > 0 && onBatchAdd && (
+            <button type="button" className="text-button" onClick={() => onBatchAdd(username)}>Review &amp; add ({pendingCount})</button>
+          )}
           {username && onCompare && (
             <button type="button" className="text-button" onClick={() => onCompare(username)}>Compare</button>
           )}

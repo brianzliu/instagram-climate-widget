@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, ArrowUpRight, BarChart3, CalendarDays, Check, ChevronLeft, ChevronRight, Download, HelpCircle, Images, Instagram, LayoutDashboard, List, LoaderCircle, Pencil, Plus, Settings2, Sparkles, Sprout, Trash2, Users, X } from 'lucide-react';
-import { ACTIONS, classifyCaption, createAction, dateKey, inRange, monthRange, periodRange } from './domain.js';
+import { ACTIONS, createAction, dateKey, inRange, monthRange, periodRange } from './domain.js';
 import { downloadFile, extensionAPI, getValue, setValue, JOURNAL_KEYS, loadJournal, changeJournal } from './storage.js';
 import { isProfileAvatar, journalObservations } from './journal-observations.js';
+import { inferObservationAction, unloggedProfileObservations } from './observation-actions.js';
 import { normalizeInstagramHandle } from './profile-comparison.js';
 import ProfileAvatar from './ProfileAvatar.jsx';
 import ProfileComparison from './ProfileComparison.jsx';
 import ProfileObservations from './ProfileObservations.jsx';
+import ObservationReview from './ObservationReview.jsx';
 import GalleryImport from './GalleryImport.jsx';
 import { Overview, ClimateWrapped } from './DashboardViews.jsx';
 import { recapSvg } from './dashboard-recap.js';
@@ -27,7 +29,7 @@ const titles = {
 const instagramHandleKey = 'touch-grass:instagram-handle';
 const instagramAvatarKey = 'touch-grass:instagram-avatar';
 const isCommunityRoute = () => ['#profiles', '#community'].includes(location.hash);
-const isPersonalHash = () => ['#profiles', '#community', '#plans'].includes(location.hash.split('?')[0]);
+const isPersonalHash = () => ['#profiles', '#community', '#plans'].includes(location.hash.split('?')[0]) || new URLSearchParams(location.hash.split('?')[1] || '').get('review') === '1';
 
 function Modal({ title, children, onClose }) {
   const ref = useRef();
@@ -201,6 +203,7 @@ export default function App() {
   const [compareAction, setCompareAction] = useState(null);
   const [editingAction, setEditingAction] = useState(null);
   const [prefillAction, setPrefillAction] = useState(null);
+  const [reviewProfile, setReviewProfile] = useState(null);
   const [lastAddedId, setLastAddedId] = useState(null);
   const [celebrateKey, setCelebrateKey] = useState(0);
   const [highlightActionId, setHighlightActionId] = useState(null);
@@ -231,10 +234,17 @@ export default function App() {
     extensionAPI?.storage.onChanged.addListener(changed); window.addEventListener('storage', webChanged);
     return () => { extensionAPI?.storage.onChanged.removeListener(changed); window.removeEventListener('storage', webChanged); };
   }, [mode]);
+  const pendingReviewFromHash = useRef(false);
   useEffect(() => {
     const [hashPath, hashQuery = ''] = location.hash.split('?');
     if (hashPath === '#settings') setPage('settings');
-    if (hashPath === '#journal') { setPage('timeline'); setJournalView('instagram'); }
+    if (hashPath === '#journal') {
+      setPage('timeline');
+      setJournalView('instagram');
+      if (new URLSearchParams(hashQuery).get('review') === '1') {
+        pendingReviewFromHash.current = true;
+      }
+    }
     if (hashPath === '#plans') {
       setPage('timeline');
       setJournalView('plans');
@@ -244,6 +254,13 @@ export default function App() {
       if (idea) makePlan(idea, inspiredBy);
     }
   }, []);
+  useEffect(() => {
+    if (!pendingReviewFromHash.current || mode !== 'personal' || !journal) return;
+    if (instagramHandle) {
+      pendingReviewFromHash.current = false;
+      setReviewProfile(instagramHandle);
+    }
+  }, [journal, mode, instagramHandle]);
   useEffect(() => {
     if (page === 'settings' && (extensionAPI || import.meta.env.DEV) && !health) checkHealth();
   }, [page, health]);
@@ -292,17 +309,29 @@ export default function App() {
     } catch (e) { setError(e.message); }
   };
   const openObservationAction = post => {
-    const match = classifyCaption(post.caption || '')[0];
-    const validPostDate = post.date && /^\d{4}-\d{2}-\d{2}$/.test(post.date) && post.date <= dateKey() ? post.date : dateKey();
+    const suggested = inferObservationAction(post);
     setPrefillAction({
-      kind: match?.kind || 'custom',
-      title: post.finding?.observation || post.caption || '',
-      date: validPostDate,
+      kind: suggested.kind,
+      title: suggested.title,
+      date: suggested.suggestedDate,
       note: '',
       source: 'instagram',
       sourcePostId: post.id,
-      reviewReason: match?.reason || 'Confirm the details before saving this observation to your journal.',
+      reviewReason: suggested.reviewReason,
     });
+  };
+  const openObservationReview = username => {
+    const target = normalizeInstagramHandle(username || instagramHandle);
+    if (target) setReviewProfile(target);
+  };
+  const addObservationActions = async newActions => {
+    const updated = await applyEdit({ type: 'addInstagramActions', actions: newActions });
+    const added = newActions.filter(item => updated.actions?.some(saved => saved.id === item.id));
+    const latest = added[added.length - 1] || newActions[newActions.length - 1];
+    if (latest?.id) flashAction(latest.id);
+    setCelebrateKey(k => k + 1);
+    const count = added.length || newActions.length;
+    notify(count === 1 && latest ? savedActionMessage(updated.actions || [], latest) : `Saved ${count} actions to your journal.`);
   };
   const makePlan = (idea, inspiredBy = '') => {
     setPlanIdea(idea || '');
@@ -366,6 +395,12 @@ export default function App() {
   const exportJournal = () => { downloadFile(`touch-grass-${mode}-${dateKey()}.json`, JSON.stringify({ exportedAt: new Date().toISOString(), mode, ...journal }, null, 2)); notify('Journal exported.'); };
   const checkHealth = async () => { setHealth({ checking: true }); try { const response = extensionAPI ? await extensionAPI.runtime.sendMessage({ type: 'HEALTH' }) : await fetch('http://127.0.0.1:8787/health').then(r => r.json()); if (response.error) throw new Error(response.error); setHealth(response); } catch { setHealth({ error: 'Backend not running. Start it with npm run api.' }); } };
   const observedPosts = journal ? journalObservations(journal) : [];
+  const unloggedOwnObservations = mode === 'personal' && journal && instagramHandle
+    ? unloggedProfileObservations(journal, instagramHandle)
+    : [];
+  const reviewItems = mode === 'personal' && journal && reviewProfile
+    ? unloggedProfileObservations(journal, reviewProfile)
+    : [];
   const visibleObservations = observedPosts.filter(post =>
     (observedPeriod === 'all' || (observedPeriod === 'unknown' ? !post.date : post.date && post.date >= range.start && post.date < range.end)) &&
     `${post.username} ${post.caption} ${post.finding?.observation || ''} ${post.finding?.evidence || ''}`.toLowerCase().includes(query.toLowerCase()));
@@ -424,7 +459,7 @@ export default function App() {
         {error && <div className="error" role="alert">{error}<button onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></div>}
         {!journal ? <div className="loading"><LoaderCircle className="spin" />Loading your journal…</div> : <div className="page-content" key={page}>
           {['overview', 'timeline', 'wrapped'].includes(page) && (page !== 'timeline' || journalView === 'actions' || (journalView === 'instagram' && observedPeriod === 'period')) && <div className="period-toolbar"><div className="date-controls"><button className="icon-button" aria-label="Previous period" onClick={() => moveDate(-1)}><ChevronLeft size={16} /></button><span><CalendarDays size={15} />{dateLabel}</span><button className="icon-button" aria-label="Next period" disabled={page === 'wrapped' && range.start >= periodRange(new Date(), period).start} onClick={() => moveDate(1)}><ChevronRight size={16} /></button><button className="text-button today" onClick={() => setAnchor(new Date())}>Today</button></div><div className="segmented" aria-label="Time period">{(page === 'wrapped' ? ['day', 'week', 'month'] : ['week', 'month', 'year']).map(p => <button aria-pressed={period === p} className={period === p ? 'selected' : ''} key={p} onClick={() => selectPeriod(p)}>{p[0].toUpperCase() + p.slice(1)}</button>)}</div></div>}
-          {page === 'overview' && <Overview actions={actions} journal={journal} handle={mode === 'personal' ? instagramHandle : ''} anchor={anchor} period={period} demo={mode === 'demo'} celebrateKey={celebrateKey} lastAddedId={lastAddedId} onOpenRecap={() => changePage('wrapped')} onOpenCommunity={() => changePage('profiles')} onQuickLog={quickLog} onLogAction={() => setModal('action')} />}
+          {page === 'overview' && <Overview actions={actions} journal={journal} handle={mode === 'personal' ? instagramHandle : ''} anchor={anchor} period={period} demo={mode === 'demo'} celebrateKey={celebrateKey} lastAddedId={lastAddedId} unloggedObservations={unloggedOwnObservations} onReviewObservations={() => openObservationReview(instagramHandle)} onOpenRecap={() => changePage('wrapped')} onOpenCommunity={() => changePage('profiles')} onQuickLog={quickLog} onLogAction={() => setModal('action')} />}
           {page === 'timeline' && <section className="section timeline-section">
             <div className="journal-view-tabs" role="tablist" aria-label="Journal entries">
               <button role="tab" aria-selected={journalView === 'actions'} onClick={() => { setJournalView('actions'); setQuery(''); }}>Actions</button>
@@ -442,12 +477,12 @@ export default function App() {
                   </div>
                   {journalView === 'actions'
                     ? <ActivityList actions={visibleActions} onEdit={setEditingAction} onDelete={deleteAction} onCompare={mode === 'personal' ? setCompareAction : undefined} lastAddedId={highlightActionId || lastAddedId} hasFilter={Boolean(query)} onClearFilter={() => setQuery('')} />
-                    : <ProfileObservations posts={visibleObservations} profiles={journal.observations || []} handle={instagramHandle} journalActions={journal.actions || []} onAddAction={mode === 'personal' ? openObservationAction : undefined} onPlanIdea={mode === 'personal' ? makePlan : undefined} onCompare={() => changePage('profiles')} onDeleteProfile={deleteProfile} hasFilter={Boolean(query || observedPeriod !== 'all')} onClearFilter={() => { setQuery(''); setObservedPeriod('all'); }} />}</>}
+                    : <ProfileObservations posts={visibleObservations} profiles={journal.observations || []} handle={instagramHandle} journalActions={journal.actions || []} onAddAction={mode === 'personal' ? openObservationAction : undefined} onBatchAdd={mode === 'personal' ? openObservationReview : undefined} onPlanIdea={mode === 'personal' ? makePlan : undefined} onCompare={() => changePage('profiles')} onDeleteProfile={deleteProfile} hasFilter={Boolean(query || observedPeriod !== 'all')} onClearFilter={() => { setQuery(''); setObservedPeriod('all'); }} />}</>}
             </div>
           </section>}
           {page === 'timeline' && journalView === 'actions' && <ClimateComparison actions={actions} demo={mode === 'demo'} onEditAction={mode === 'personal' ? setCompareAction : undefined} />}
           {page === 'wrapped' && <ClimateWrapped actions={actions} anchor={anchor} period={period} dateLabel={dateLabel} demo={mode === 'demo'} recapEnded={recapEnded} onLogAction={() => setModal('action')} onDownload={downloadRecap} onJumpToCurrent={() => { setAnchor(new Date()); }} />}
-          {page === 'profiles' && <ProfileComparison handle={instagramHandle} myAvatar={myAvatar} journal={journal} onSetHandle={() => setModal('instagram-handle')} onDeleteProfile={deleteProfile} onReact={reactToProfile} onViewPosts={username => { setPage('timeline'); setJournalView('instagram'); setObservedPeriod('all'); setQuery(username); }} onPlanIdea={makePlan} />}
+          {page === 'profiles' && <ProfileComparison handle={instagramHandle} myAvatar={myAvatar} journal={journal} unloggedSelfCount={unloggedOwnObservations.length} onReviewSelf={instagramHandle ? () => openObservationReview(instagramHandle) : undefined} onSetHandle={() => setModal('instagram-handle')} onDeleteProfile={deleteProfile} onReact={reactToProfile} onViewPosts={username => { setPage('timeline'); setJournalView('instagram'); setObservedPeriod('all'); setQuery(username); }} onPlanIdea={makePlan} />}
           {page === 'research' && <div className="reading-layout">
             <section>
               <span className="eyebrow">A SYNTHESIS PROJECT</span>
@@ -567,6 +602,15 @@ export default function App() {
         allowPhotos={false}
         onSave={addAction}
         onClose={() => setPrefillAction(null)}
+      />
+    </Modal>}
+    {reviewProfile !== null && mode === 'personal' && journal && <Modal title="Add scanned posts to journal" onClose={() => setReviewProfile(null)}>
+      <ObservationReview
+        key={reviewProfile}
+        items={reviewItems}
+        handle={reviewProfile}
+        onSave={addObservationActions}
+        onClose={() => setReviewProfile(null)}
       />
     </Modal>}
     {compareAction && <Modal title="Edit climate comparison" onClose={() => setCompareAction(null)}>

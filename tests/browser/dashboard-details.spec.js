@@ -125,3 +125,49 @@ test('Instagram observations require explicit review to add to journal and #plan
   await expect(page.getByRole('dialog', { name: 'Plan a change' }).getByLabel('What do you want to try?')).toHaveValue('Bring a reusable mug');
   await expect(page.getByRole('dialog', { name: 'Plan a change' }).getByText('Inspired by @eco_friend')).toBeVisible();
 });
+
+test('batch reviewing scanned own-profile posts transfers them to actions logged this month', async ({ page }) => {
+  const now = new Date();
+  const today = dateKey(now);
+  const previousMonth = dateKey(new Date(now.getFullYear(), now.getMonth() - 1, 14));
+  await page.addInitScript(({ today, previousMonth }) => {
+    localStorage.setItem('touch-grass:instagram-handle', JSON.stringify('realmaleepicface'));
+    const observedPosts = Array.from({ length: 7 }, (_, i) => ({
+      id: `instagram:scan${i + 1}`,
+      username: 'realmaleepicface',
+      url: `https://www.instagram.com/p/scan${i + 1}/`,
+      caption: i === 0 ? 'Took the bus to class' : 'Ate a plant-based lunch',
+      publishedDate: i < 2 ? previousMonth : (i === 2 ? null : today),
+      finding: {
+        signal: 'supportive',
+        observation: i === 0 ? 'Took the bus to class.' : `Plant-based meal ${i + 1}.`,
+      },
+    }));
+    localStorage.setItem('evergreen:personal:v1', JSON.stringify({
+      version: 1,
+      actions: [],
+      observations: [{ username: 'realmaleepicface', posts: [] }],
+      observedPosts,
+      responses: [],
+    }));
+  }, { today, previousMonth });
+
+  await page.goto('http://127.0.0.1:5173');
+  await page.getByRole('button', { name: 'Start my journal' }).click();
+
+  await expect(page.getByText(/7 scanned posts/)).toBeVisible();
+  await page.getByRole('button', { name: 'Review & add (7)' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Add scanned posts to journal' });
+  await expect(dialog.getByText('5 of 7 selected actions are dated in this month.')).toBeVisible();
+  await dialog.getByLabel(/Log 2 older posts with today’s date/).check();
+  await dialog.getByRole('button', { name: 'Add 7 actions' }).click();
+
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.overview-stats > div:first-child strong')).toContainText('7');
+  await expect(page.getByRole('button', { name: /Review & add/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Journal', exact: true }).click();
+  await page.getByRole('tab', { name: /Instagram/ }).click();
+  await expect(page.getByText('Saved', { exact: true })).toHaveCount(7);
+});

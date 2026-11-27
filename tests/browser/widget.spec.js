@@ -581,3 +581,64 @@ test('interactive grid badges, theme filter chips, shared themes, and post spotl
   const spotlight = page.locator('evergreen-post-widget');
   await expect(spotlight.getByText('Rode my bike')).toBeVisible();
 });
+
+test('own-profile widget offers Review & log batch flow to add scanned posts to journal', async ({ page }) => {
+  const revision = gridRevision({ preview: IMAGE, alt: 'Vegan lunch', edited: false });
+  const now = new Date();
+  const prevMonth = `${new Date(now.getFullYear(), now.getMonth() - 1, 2).toISOString().slice(0, 10)}`;
+  const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+  const savedScan = {
+    id: 'own-scan-1',
+    username: 'sample',
+    analyzedAt: now.toISOString(),
+    savedToJournal: true,
+    posts: [
+      { url: 'https://www.instagram.com/p/post0/', caption: 'Took the bus to class.', publishedDate: prevMonth, gridRevision: revision },
+      { url: 'https://www.instagram.com/p/post1/', caption: 'Vegan lunch today.', publishedDate: thisMonth, gridRevision: revision },
+    ],
+    analysis: {
+      posts: [
+        { index: 1, category: 'transport', signal: 'supportive', observation: 'Took the bus to class.', confidence: 'high' },
+        { index: 2, category: 'food', signal: 'supportive', observation: 'Vegan lunch today.', confidence: 'high' },
+      ],
+    },
+  };
+  await page.route('https://www.instagram.com/**', r => r.fulfill({ contentType: 'text/html', body: profileHTML }));
+  await page.goto('https://www.instagram.com/sample/');
+  await page.evaluate(saved => {
+    window.journalEdits = [];
+    window.chrome = {
+      runtime: {
+        sendMessage: async msg => {
+          if (msg.type === 'EDIT_JOURNAL') {
+            window.journalEdits.push(msg.edit);
+            return { ok: true };
+          }
+          return { ok: true };
+        },
+      },
+      storage: {
+        local: {
+          get: async () => ({
+            'evergreen:personal:v1': { actions: [], observations: [saved], observedPosts: [] },
+            'touch-grass:instagram-handle': 'sample',
+          }),
+        },
+      },
+    };
+  }, savedScan);
+  await page.addScriptTag({ content: await readFile('dist/chromium/content.js', 'utf8') });
+
+  const widget = page.locator('evergreen-profile-widget');
+  await expect(widget.getByRole('button', { name: 'Review & log (2)' })).toBeVisible();
+  await widget.getByRole('button', { name: 'Review & log (2)' }).click();
+  await widget.locator('#batch-use-today').check();
+  await widget.getByRole('button', { name: 'Add 2 to journal' }).click();
+
+  await expect(widget.getByText('✓ In journal')).toHaveCount(2);
+  const lastEdit = await page.evaluate(() => window.journalEdits.at(-1));
+  expect(lastEdit.type).toBe('addInstagramActions');
+  expect(lastEdit.actions.map(action => action.sourcePostId)).toEqual(['instagram:post1', 'instagram:post0']);
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  expect(lastEdit.actions.find(action => action.sourcePostId === 'instagram:post0')?.date).toBe(todayStr);
+});

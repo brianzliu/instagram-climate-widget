@@ -16,7 +16,7 @@ function InstagramLink({ className }) {
   return <a className={className} href="https://www.instagram.com/" target="_blank" rel="noreferrer">Open Instagram<ArrowUpRight size={14} /></a>;
 }
 
-function ProfileHeading({ username, profile, avatar, mine, onSetHandle, onDeleteProfile, onViewPosts }) {
+function ProfileHeading({ username, profile, avatar, mine, unloggedSelfCount = 0, onSetHandle, onDeleteProfile, onViewPosts, onReviewSelf }) {
   return <div className={`profile-column ${mine ? 'profile-column-mine' : 'profile-column-peer'}`}>
     <div className="profile-column-name">
       {username && <ProfileAvatar username={username} avatar={avatar ?? profile?.avatar} />}
@@ -26,6 +26,9 @@ function ProfileHeading({ username, profile, avatar, mine, onSetHandle, onDelete
       </div>
     </div>
     <div className="profile-column-tools">
+      {mine && unloggedSelfCount > 0 && onReviewSelf && (
+        <button type="button" className="text-button" onClick={onReviewSelf}>Review &amp; add ({unloggedSelfCount})</button>
+      )}
       {mine && (username
         ? <button type="button" className="icon-button" onClick={onSetHandle} aria-label="Edit my Instagram handle" title="Edit handle"><Pencil size={15} /></button>
         : <button type="button" className="text-button" onClick={onSetHandle}>Add your handle</button>)}
@@ -59,7 +62,7 @@ function streakLabel(row) {
   return `${row.streak} ${row.streak === 1 ? 'day' : 'days'}`;
 }
 
-export default function ProfileComparison({ handle, myAvatar, journal, onSetHandle, onReact, onDeleteProfile, onViewPosts, onPlanIdea }) {
+export default function ProfileComparison({ handle, myAvatar, journal, unloggedSelfCount = 0, onReviewSelf, onSetHandle, onReact, onDeleteProfile, onViewPosts, onPlanIdea }) {
   const profiles = useMemo(() => getProfileComparisons(journal), [journal]);
   const [selectedPeer, setSelectedPeer] = useState('');
   const username = normalizeInstagramHandle(handle);
@@ -126,7 +129,7 @@ export default function ProfileComparison({ handle, myAvatar, journal, onSetHand
       <colgroup><col className="profile-metric-column" /><col /><col /></colgroup>
       <thead><tr>
         <td />
-        <th scope="col"><ProfileHeading username={username} profile={self} avatar={self?.avatar || myAvatar} mine onSetHandle={onSetHandle} onDeleteProfile={onDeleteProfile} /></th>
+        <th scope="col"><ProfileHeading username={username} profile={self} avatar={self?.avatar || myAvatar} mine unloggedSelfCount={unloggedSelfCount} onSetHandle={onSetHandle} onDeleteProfile={onDeleteProfile} onReviewSelf={onReviewSelf} /></th>
         <th scope="col"><ProfileHeading username={peer?.username} profile={peer} onDeleteProfile={onDeleteProfile} onViewPosts={onViewPosts} /></th>
       </tr></thead>
       <tbody>

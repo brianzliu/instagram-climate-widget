@@ -20,6 +20,13 @@
 .gallery-import-fields label { margin-top: 10px; }
 .gallery-import-fields input, .gallery-import-fields select { min-width: 0; }
 .gallery-import-sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.observation-review-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px; }
+.observation-review-summary { min-width: 0; }
+.observation-review-summary strong { display: block; font-size: .95rem; overflow-wrap: anywhere; }
+.observation-review-summary small { display: block; margin-top: 3px; }
+.observation-review-link { display: inline-flex; align-items: center; gap: 3px; }
+.gallery-import label.observation-review-older-toggle { margin-top: 12px; padding: 10px 12px; border: 1px solid #d5dfc9; border-radius: 12px; background: #f8faef; font-size: .88rem; }
+.observation-review-month-note { margin: 0 0 10px; font-size: .875rem; }
 
 @media (prefers-reduced-motion: no-preference) {
   .gallery-import-item { transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, box-shadow 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
