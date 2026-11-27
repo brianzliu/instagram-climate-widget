@@ -19,16 +19,16 @@ test('gallery scans suggest actions locally and save only reviewed personal entr
   await dialog.getByLabel('Choose photos').setInputFiles([
     photo('biked_to_work.png'), photo('plant_based_lunch.png'), photo('IMG_3237.png'),
   ]);
-  await expect(dialog.getByText('Used filenames and dates.', { exact: false })).toBeVisible();
+  await expect(dialog.getByText('Matched by filename and date.', { exact: false })).toBeVisible();
   await expect(dialog.getByRole('group', { name: 'Photo 1' }).getByLabel('Action')).toHaveValue('bike');
   await expect(dialog.getByRole('group', { name: 'Photo 3' }).getByLabel('Include')).not.toBeChecked();
   await dialog.getByRole('group', { name: 'Photo 2' }).getByLabel('Include').uncheck();
-  await dialog.getByLabel('Keep selected photos with the actions').check();
+  await dialog.getByLabel('Attach photos to actions').check();
   const savedActions = () => page.evaluate(() => JSON.parse(localStorage.getItem('evergreen:personal:v1'))?.actions || []);
   expect(await savedActions()).toEqual([]);
 
   await dialog.getByRole('button', { name: 'Save 1 action' }).click();
-  await expect(page.getByText('From photo gallery', { exact: true })).toBeVisible();
+  await expect(page.getByText('From photos', { exact: true })).toBeVisible();
   const actions = await savedActions();
   expect(actions).toHaveLength(1);
   expect(actions[0]).toMatchObject({ kind: 'bike', source: 'gallery', photos: [expect.stringMatching(/^data:image\/jpeg;base64,/)] });

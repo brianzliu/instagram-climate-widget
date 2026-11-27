@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('Community shows a scan prompt until an Instagram profile has been scanned', async ({ page }) => {
   await page.goto('http://127.0.0.1:5173/#community');
   await expect(page.getByRole('heading', { name: 'Community', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Scan profiles to get started' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No profiles scanned yet' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open Instagram' })).toHaveAttribute('href', 'https://www.instagram.com/');
   await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(0);
 });
@@ -37,15 +37,15 @@ test('handles, scanned profiles and reactions work together in Community', async
   const peerPhoto = table.getByRole('columnheader', { name: /@outside_ig/ }).locator('img');
   await expect(peerPhoto).toBeVisible();
   await expect(peerPhoto).toHaveJSProperty('naturalWidth', 64);
-  await expect(table.getByRole('row', { name: /Longest observed streak/ }).getByRole('cell')).toHaveText(['2 days', '1 day']);
-  await expect(table.getByRole('row', { name: /Positive findings/ }).getByRole('cell')).toHaveText(['2', '1']);
+  await expect(table.getByRole('row', { name: /Best streak/ }).getByRole('cell')).toHaveText(['2 days', '1 day']);
+  await expect(table.getByRole('row', { name: /Positive/ }).getByRole('cell')).toHaveText(['2', '1']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   await page.getByRole('button', { name: 'Cheer', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Cheer', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('combobox', { name: 'Compare with' }).selectOption('another');
   await expect(page.getByRole('button', { name: 'Cheer', exact: true })).toHaveAttribute('aria-pressed', 'false');
-  await expect(table.getByRole('row', { name: /Longest observed streak/ }).getByRole('cell')).toHaveText(['2 days', 'No dated findings']);
+  await expect(table.getByRole('row', { name: /Best streak/ }).getByRole('cell')).toHaveText(['2 days', 'No dates']);
 
   await page.reload();
   await expect(table.getByRole('columnheader', { name: /@my\.profile/ })).toBeVisible();
