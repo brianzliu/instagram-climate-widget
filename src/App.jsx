@@ -4,6 +4,7 @@ import { ACTIONS, createAction, dateKey, inRange, monthRange, periodRange } from
 import { downloadFile, extensionAPI, getValue, setValue, JOURNAL_KEYS, loadJournal, changeJournal } from './storage.js';
 import { isProfileAvatar, journalObservations } from './journal-observations.js';
 import { inferObservationAction, unloggedProfileObservations } from './observation-actions.js';
+import { observationText } from './observation-text.js';
 import { normalizeInstagramHandle } from './profile-comparison.js';
 import ProfileAvatar from './ProfileAvatar.jsx';
 import ProfileComparison from './ProfileComparison.jsx';
@@ -403,7 +404,7 @@ export default function App() {
     : [];
   const visibleObservations = observedPosts.filter(post =>
     (observedPeriod === 'all' || (observedPeriod === 'unknown' ? !post.date : post.date && post.date >= range.start && post.date < range.end)) &&
-    `${post.username} ${post.caption} ${post.finding?.observation || ''} ${post.finding?.evidence || ''}`.toLowerCase().includes(query.toLowerCase()));
+    `${post.username} ${post.caption} ${observationText(post.finding)} ${post.finding?.evidence || ''}`.toLowerCase().includes(query.toLowerCase()));
   const deleteProfile = username => setModal({ type: 'delete-profile', username });
   const reactToProfile = async (username, reaction) => {
     try { await applyEdit({ type: 'toggleProfileReaction', username, reaction }); }

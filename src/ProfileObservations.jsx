@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, ExternalLink, Instagram } from 'lucide-react';
 import { normalizeInstagramHandle } from './profile-comparison.js';
+import { observationText } from './observation-text.js';
 import ProfileAvatar from './ProfileAvatar.jsx';
+import ScanPhotoGallery from './ScanPhotoGallery.jsx';
 
 const formatDate = date => new Date(`${date}T12:00:00`)
   .toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
 function Observation({ post, logged, onAddAction, onPlanIdea }) {
-  const summary = post.finding?.observation?.trim();
+  const summary = observationText(post.finding);
   const caption = post.caption?.trim();
-  const evidence = post.finding?.evidence?.trim();
-  const showEvidence = evidence && evidence !== summary && evidence !== caption;
   const ideaText = summary || caption;
 
   return <li className="observation-entry">
@@ -20,26 +20,23 @@ function Observation({ post, logged, onAddAction, onPlanIdea }) {
         {post.sourceType === 'highlight' ? post.highlightTitle || 'Original Highlight' : post.sourceType === 'story' ? 'Original story' : 'Original post'}<ExternalLink size={13} />
       </a>
     </div>
-    {post.stale && <small className="observation-status">Edited</small>}
-    {summary && <p className="observation-summary">{summary}</p>}
-    {(caption || showEvidence) && <details className="observation-details">
-      <summary>Post details</summary>
-      <dl className="observation-context">
-        {caption && <div><dt>Caption</dt><dd>{caption}</dd></div>}
-        {showEvidence && <div><dt>Evidence</dt><dd>{evidence}</dd></div>}
-      </dl>
-    </details>}
-    {!summary && !caption && !showEvidence && <p className="observation-status">No details</p>}
-    {(onAddAction || (onPlanIdea && ideaText)) && (
-      <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
-        {onAddAction && (logged
-          ? <span className="observation-logged muted" style={{ fontSize: '.875rem' }}>Saved</span>
-          : <button type="button" className="text-button observation-log-btn" onClick={() => onAddAction(post)}>Add to journal</button>)}
-        {onPlanIdea && ideaText && (
-          <button type="button" className="text-button observation-plan-btn" onClick={() => onPlanIdea(ideaText, post.username)}>Save idea to try</button>
+    <div className="scan-gallery-row">
+      <div>
+        {post.stale && <small className="observation-status">Edited</small>}
+        {summary ? <p className="observation-summary">{summary}</p> : <p className="observation-status">No scan summary</p>}
+        {(onAddAction || (onPlanIdea && ideaText)) && (
+          <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
+            {onAddAction && (logged
+              ? <span className="observation-logged muted" style={{ fontSize: '.875rem' }}>Saved</span>
+              : <button type="button" className="text-button observation-log-btn" onClick={() => onAddAction(post)}>Add to journal</button>)}
+            {onPlanIdea && ideaText && (
+              <button type="button" className="text-button observation-plan-btn" onClick={() => onPlanIdea(ideaText, post.username)}>Save idea to try</button>
+            )}
+          </div>
         )}
       </div>
-    )}
+      <ScanPhotoGallery post={post} />
+    </div>
   </li>;
 }
 

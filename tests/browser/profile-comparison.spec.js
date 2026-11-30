@@ -42,6 +42,14 @@ test('handles, scanned profiles and reactions work together in Community', async
   await expect(table.getByRole('row', { name: 'Walking and hiking' }).getByRole('cell')).toHaveText(['1', '1']);
   await expect(table.getByRole('row', { name: 'Public transit' }).getByRole('cell')).toHaveText(['1', '0']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const second = page.getByRole('combobox', { name: 'Second profile' });
+  await second.selectOption('another');
+  await expect(table.getByRole('columnheader', { name: /@another/ })).toBeVisible();
+  await expect(table.getByRole('row', { name: 'Walking and hiking' }).getByRole('cell')).toHaveText(['1', '1', '0']);
+  await expect(page.getByRole('combobox', { name: 'Compare with' }).locator('option[value="another"]')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Three-profile comparison' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await second.selectOption('');
 
   await page.getByRole('button', { name: 'Cheer', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Cheer', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -61,6 +69,7 @@ test('handles, scanned profiles and reactions work together in Community', async
 test('Community feed displays filterable profile moments and triggers reactions', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
+    const preview = document.createElement('canvas').toDataURL('image/jpeg');
     localStorage.setItem('touch-grass:instagram-handle', JSON.stringify('realmaleepicface'));
     localStorage.setItem('evergreen:personal:v1', JSON.stringify({
       version: 1,
@@ -81,7 +90,8 @@ test('Community feed displays filterable profile moments and triggers reactions'
           url: 'https://www.instagram.com/p/p2/',
           caption: 'Homemade veggie dinner.',
           publishedDate: '2026-11-12',
-          finding: { signal: 'supportive', category: 'food', observation: 'Cooked a plant-based dinner.' },
+          photoPreviews: [preview],
+          finding: { signal: 'supportive', category: 'food', observation: 'Among the accessible photos, the photo shows a plant-based dinner.' },
         },
       ],
       responses: [],
@@ -94,7 +104,11 @@ test('Community feed displays filterable profile moments and triggers reactions'
 
   await page.getByRole('button', { name: '@bri_woodd', exact: true }).click();
   await expect(page.locator('.community-feed-card')).toHaveCount(1);
-  await expect(page.locator('.community-feed-card')).toContainText('Cooked a plant-based dinner.');
+  await expect(page.locator('.community-feed-card')).toContainText('Shared a photo of a plant-based dinner.');
+  await expect(page.getByText('Homemade veggie dinner.', { exact: false })).toHaveCount(0);
+  await page.getByRole('button', { name: 'View post photos (1)' }).click();
+  await expect(page.getByRole('dialog', { name: 'Post photos' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close photo gallery' }).click();
 
   await page.getByRole('button', { name: 'Cheer @bri_woodd' }).click();
   await expect(page.getByRole('button', { name: 'Cheer @bri_woodd' })).toHaveAttribute('aria-pressed', 'true');

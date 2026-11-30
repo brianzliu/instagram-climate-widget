@@ -1,6 +1,7 @@
 import { CATEGORIES, classifyCaption, dateKey } from './domain.js';
 import { journalObservations, observationDate } from './journal-observations.js';
 import { postActivity } from './post-activities.js';
+import { observationText } from './observation-text.js';
 
 export const PROFILE_SIGNALS = [
   { id: 'supportive', label: 'Positive findings' },
@@ -82,7 +83,7 @@ export function communityFeedPosts(journal) {
     .filter(post => !post.stale && post.finding?.signal === 'supportive')
     .map(post => {
       const username = normalizeInstagramHandle(post.username);
-      const summary = post.finding?.observation?.trim() || post.caption?.trim() || '';
+      const summary = observationText(post.finding) || post.caption?.trim() || '';
       if (!username || !summary) return null;
       const inferredCategory = post.finding?.category && CATEGORIES[post.finding.category]
         ? post.finding.category

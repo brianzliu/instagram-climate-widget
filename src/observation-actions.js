@@ -1,6 +1,7 @@
 import { ACTIONS, classifyCaption, createAction, dateKey, monthRange } from './domain.js';
 import { journalObservations, observationDate } from './journal-observations.js';
 import { normalizeInstagramHandle } from './profile-comparison.js';
+import { observationText } from './observation-text.js';
 
 export const INSTAGRAM_SOURCE_POST_ID_RE = /^instagram:[\w.-]{1,120}$/;
 
@@ -17,7 +18,7 @@ export function inferObservationAction(post, now = new Date()) {
   const today = dateKey(now);
   const currentMonthStart = monthRange(now).start;
   const caption = post?.caption?.trim() || '';
-  const summary = post?.finding?.observation?.trim() || '';
+  const summary = observationText(post?.finding);
   const match = classifyCaption(caption)[0] || classifyCaption(`${summary} ${caption}`)[0];
   const kind = match?.kind && ACTIONS.some(action => action.id === match.kind) ? match.kind : 'custom';
   const rawDate = post?.date || observationDate(post || {});

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Check, ExternalLink, Instagram } from 'lucide-react';
 import { ACTIONS, dateKey, monthRange } from './domain.js';
 import { buildObservationActions } from './observation-actions.js';
+import { observationText } from './observation-text.js';
 import './gallery-import.css';
 
 const formatShortDate = date => new Date(`${date}T12:00:00`)
@@ -15,7 +16,7 @@ export default function ObservationReview({ items, handle, onSave, onClose }) {
     url: item.url,
     sourceType: item.post.sourceType,
     highlightTitle: item.post.highlightTitle,
-    summary: item.post.finding?.observation?.trim() || item.post.caption?.trim() || item.title,
+    summary: observationText(item.post.finding) || item.post.caption?.trim() || item.title,
     selected: true,
     kind: item.kind,
     title: item.title,

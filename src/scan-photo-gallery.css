@@ -1,0 +1,11 @@
+.scan-gallery-row { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.scan-gallery-row > :first-child { min-width: 0; }
+.scan-gallery { flex: none; }
+.scan-gallery-preview { position: relative; display: block; width: clamp(68px, 12vw, 132px); aspect-ratio: 4 / 3; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--lime); }
+.scan-gallery-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.scan-gallery-preview span { position: absolute; right: 4px; bottom: 4px; padding: 2px 6px; border-radius: 6px; background: #203429; color: #fff; font-size: .75rem; }
+.scan-gallery-dialog { width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--line); border-radius: 18px; background: #fffefa; color: var(--ink); }
+.scan-gallery-dialog::backdrop { background: #20342988; }
+.scan-gallery-panel { display: grid; gap: 10px; padding: 14px; }
+.scan-gallery-panel header, .scan-gallery-nav { display: flex; justify-content: space-between; align-items: center; }
+.scan-gallery-photo { width: 100%; max-height: min(55dvh, 320px); object-fit: contain; border-radius: 10px; background: #eef3e4; }

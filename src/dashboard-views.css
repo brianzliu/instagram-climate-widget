@@ -573,35 +573,6 @@ button.recap-day:hover {
   border-color: #c2d4a4;
 }
 
-.observation-details {
-  margin-top: 8px;
-}
-
-.observation-details summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
-  color: var(--muted);
-  font-size: .875rem;
-  font-weight: 500;
-  list-style: none;
-}
-
-.observation-details summary::-webkit-details-marker {
-  display: none;
-}
-
-.observation-details summary::before {
-  content: "▸";
-  display: inline-block;
-  transition: transform 160ms ease;
-}
-
-.observation-details[open] summary::before {
-  transform: rotate(90deg);
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .stats-row.overview-stats > div {
     transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;

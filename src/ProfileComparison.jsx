@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { ArrowUpRight, ExternalLink, Heart, Instagram, Lightbulb, Pencil, Sprout, Trash2 } from 'lucide-react';
 import ProfileAvatar from './ProfileAvatar.jsx';
+import ScanPhotoGallery from './ScanPhotoGallery.jsx';
 import { journalObservations } from './journal-observations.js';
 import { POST_ACTIVITIES, postActivity } from './post-activities.js';
+import { observationText } from './observation-text.js';
 import { communityFeedPosts, getProfileComparisons, normalizeInstagramHandle } from './profile-comparison.js';
 import './profile-comparison.css';
 
@@ -52,29 +54,38 @@ export default function ProfileComparison({ handle, myAvatar, journal, unloggedS
   const profiles = useMemo(() => getProfileComparisons(journal), [journal]);
   const feedItems = useMemo(() => communityFeedPosts(journal), [journal]);
   const [selectedPeer, setSelectedPeer] = useState('');
+  const [selectedSecondPeer, setSelectedSecondPeer] = useState('');
   const [feedAuthor, setFeedAuthor] = useState('all');
   const [showAllFeed, setShowAllFeed] = useState(false);
   const username = normalizeInstagramHandle(handle);
   const self = profiles.find(profile => profile.username === username);
   const peers = profiles.filter(profile => profile.username !== username);
-  const peer = peers.find(profile => profile.username === selectedPeer) ?? peers[0];
-  const activeReactions = peer && Object.hasOwn(journal.profileReactions || {}, peer.username)
-    ? journal.profileReactions[peer.username] : [];
+  const peer = peers.find(profile => profile.username === selectedPeer)
+    ?? peers.find(profile => profile.username !== selectedSecondPeer)
+    ?? peers[0];
+  const secondPeer = peers.find(profile => profile.username === selectedSecondPeer && profile !== peer);
+  const comparedPeers = [peer, secondPeer].filter(Boolean);
+  const columns = [self, peer, ...(secondPeer ? [secondPeer] : [])];
   const filteredFeed = feedAuthor === 'all'
     ? feedItems
     : feedItems.filter(item => item.username === feedAuthor);
   const visibleFeed = showAllFeed || feedAuthor !== 'all' ? filteredFeed : filteredFeed.slice(0, 8);
 
   const activityRows = Object.entries(POST_ACTIVITIES)
-    .filter(([id]) => self?.activities[id] || peer?.activities[id]);
+    .filter(([id]) => columns.some(profile => profile?.activities[id]));
   const peerHighlights = useMemo(() => {
-    if (!peer) return [];
-    return journalObservations(journal)
-      .filter(post => !post.stale && normalizeInstagramHandle(post.username) === peer.username
-        && postActivity(post.finding) && post.finding.observation?.trim())
-      .slice(0, 3)
-      .map(post => ({ id: post.id, text: post.finding.observation.trim() }));
-  }, [journal, peer]);
+    const highlights = new Map();
+    for (const post of journalObservations(journal)) {
+      if (post.stale || !postActivity(post.finding)) continue;
+      const text = observationText(post.finding);
+      if (!text) continue;
+      const handle = normalizeInstagramHandle(post.username);
+      if (!highlights.has(handle)) highlights.set(handle, []);
+      const items = highlights.get(handle);
+      if (items.length < 3) items.push({ id: post.id, text });
+    }
+    return highlights;
+  }, [journal]);
 
   if (!profiles.length) return <section className="profile-comparison-empty">
     <Instagram aria-hidden="true" size={28} />
@@ -152,10 +163,10 @@ export default function ProfileComparison({ handle, myAvatar, journal, unloggedS
                     </span>
                   )}
                 </div>
-                <p className="community-feed-summary">{item.summary}</p>
-                {item.caption && item.caption !== item.summary && (
-                  <p className="community-feed-caption">“{item.caption}”</p>
-                )}
+                <div className="scan-gallery-row">
+                  <p className="community-feed-summary">{item.summary}</p>
+                  <ScanPhotoGallery post={item.post} />
+                </div>
                 <div className="community-feed-foot">
                   <div className="community-feed-actions">
                     {isMine ? (
@@ -209,62 +220,77 @@ export default function ProfileComparison({ handle, myAvatar, journal, unloggedS
     <section className="profile-comparison" aria-labelledby="profile-comparison-title">
     <header className="profile-comparison-header">
       <h2 id="profile-comparison-title">Compare profiles</h2>
-      {peers.length > 0 && <label className="profile-selector">Compare with
+      {peer && <label className="profile-selector">Compare with
         <select value={peer.username} onChange={event => setSelectedPeer(event.target.value)}>
-          {peers.map(profile => <option key={profile.username} value={profile.username}>@{profile.username}</option>)}
+          {peers.filter(profile => profile !== secondPeer).map(profile => <option key={profile.username} value={profile.username}>@{profile.username}</option>)}
+        </select>
+      </label>}
+      {peers.length > 1 && <label className="profile-selector">Second profile
+        <select value={secondPeer?.username ?? ''} onChange={event => setSelectedSecondPeer(event.target.value)}>
+          <option value="">Add a profile</option>
+          {peers.filter(profile => profile !== peer).map(profile => <option key={profile.username} value={profile.username}>@{profile.username}</option>)}
         </select>
       </label>}
     </header>
-    <table className="profile-comparison-table">
-      <colgroup><col className="profile-metric-column" /><col /><col /></colgroup>
-      <thead><tr>
-        <td />
-        <th scope="col"><ProfileHeading username={username} profile={self} avatar={self?.avatar || myAvatar} mine unloggedSelfCount={unloggedSelfCount} onSetHandle={onSetHandle} onDeleteProfile={onDeleteProfile} onReviewSelf={onReviewSelf} /></th>
-        <th scope="col"><ProfileHeading username={peer?.username} profile={peer} onDeleteProfile={onDeleteProfile} onViewPosts={onViewPosts} /></th>
-      </tr></thead>
-      <tbody>
-        <tr><th scope="row">Posts checked</th><td>{self?.analyzed ?? '–'}</td><td>{peer?.analyzed ?? '–'}</td></tr>
-        {activityRows.map(([id, label]) => <tr key={id}>
-          <th scope="row">{label}</th>
-          <td>{self?.analyzed ? self.activities[id] ?? 0 : '–'}</td>
-          <td>{peer?.analyzed ? peer.activities[id] ?? 0 : '–'}</td>
-        </tr>)}
-      </tbody>
-    </table>
+    <div className="profile-table-wrap" role={secondPeer ? 'region' : undefined} aria-label={secondPeer ? 'Three-profile comparison' : undefined} tabIndex={secondPeer ? 0 : undefined}>
+      <table className={`profile-comparison-table${secondPeer ? ' profile-comparison-table-three' : ''}`}>
+        <colgroup><col className="profile-metric-column" />{columns.map((profile, i) => <col key={profile?.username ?? i} />)}</colgroup>
+        <thead><tr>
+          <td />
+          <th scope="col"><ProfileHeading username={username} profile={self} avatar={self?.avatar || myAvatar} mine unloggedSelfCount={unloggedSelfCount} onSetHandle={onSetHandle} onDeleteProfile={onDeleteProfile} onReviewSelf={onReviewSelf} /></th>
+          <th scope="col"><ProfileHeading username={peer?.username} profile={peer} onDeleteProfile={onDeleteProfile} onViewPosts={onViewPosts} /></th>
+          {secondPeer && <th scope="col"><ProfileHeading username={secondPeer.username} profile={secondPeer} onDeleteProfile={onDeleteProfile} onViewPosts={onViewPosts} /></th>}
+        </tr></thead>
+        <tbody>
+          <tr><th scope="row">Posts checked</th>{columns.map((profile, i) => <td key={profile?.username ?? i}>{profile?.analyzed ?? '–'}</td>)}</tr>
+          {activityRows.map(([id, label]) => <tr key={id}>
+            <th scope="row">{label}</th>
+            {columns.map((profile, i) => <td key={profile?.username ?? i}>{profile?.analyzed ? profile.activities[id] ?? 0 : '–'}</td>)}
+          </tr>)}
+        </tbody>
+      </table>
+    </div>
     <p className="profile-comparison-note">{activityRows.length
       ? 'Activity counts show how many scanned posts or Highlights mention or depict each activity.'
       : 'No specific activities identified in the scans for these profiles.'}</p>
-    {peerHighlights.length > 0 && (
-      <div className="profile-peer-insights">
-          <ul className="profile-peer-highlights" aria-label={`Highlights from @${peer.username}`}>
-            {peerHighlights.map(item => (
-              <li key={item.id}>
-                <span>{item.text}</span>
-                {onPlanIdea && (
-                  <button type="button" className="text-button" onClick={() => onPlanIdea(item.text, peer.username)}>
-                    Try this ↗
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-      </div>
-    )}
-    {peer && <div className="profile-reactions">
-      <span>React to @{peer.username}’s scan</span>
-      <div role="group" aria-label={`Local reactions to @${peer.username}’s scan`}>
-        {reactions.map(({ id, label, icon: Icon }) => <button key={id} type="button" data-reaction={id} aria-pressed={activeReactions.includes(id)} onClick={() => onReact(peer.username, id)}>
-          <Icon aria-hidden="true" size={16} />{label}
-        </button>)}
-      </div>
-    </div>}
-    {peerHighlights.length > 0 && activeReactions.includes('useful') && onPlanIdea && (
-      <div className="profile-plan-prompt">
-        <button type="button" className="text-button" onClick={() => onPlanIdea(peerHighlights[0].text, peer.username)}>
-          Save an idea to try ↗
-        </button>
-      </div>
-    )}
+    {comparedPeers.map(profile => {
+      const handle = profile.username;
+      const highlights = peerHighlights.get(handle) ?? [];
+      const activeReactions = Object.hasOwn(journal.profileReactions || {}, handle) ? journal.profileReactions[handle] : [];
+      return <div key={handle}>
+        {highlights.length > 0 && (
+          <div className="profile-peer-insights">
+              <ul className="profile-peer-highlights" aria-label={`Highlights from @${handle}`}>
+                {highlights.map(item => (
+                  <li key={item.id}>
+                    <span>{item.text}</span>
+                    {onPlanIdea && (
+                      <button type="button" className="text-button" onClick={() => onPlanIdea(item.text, handle)}>
+                        Try this ↗
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+          </div>
+        )}
+        <div className="profile-reactions">
+          <span>React to @{handle}’s scan</span>
+          <div role="group" aria-label={`Local reactions to @${handle}’s scan`}>
+            {reactions.map(({ id, label, icon: Icon }) => <button key={id} type="button" data-reaction={id} aria-pressed={activeReactions.includes(id)} onClick={() => onReact(handle, id)}>
+              <Icon aria-hidden="true" size={16} />{label}
+            </button>)}
+          </div>
+        </div>
+        {highlights.length > 0 && activeReactions.includes('useful') && onPlanIdea && (
+          <div className="profile-plan-prompt">
+            <button type="button" className="text-button" onClick={() => onPlanIdea(highlights[0].text, handle)}>
+              Save an idea to try ↗
+            </button>
+          </div>
+        )}
+      </div>;
+    })}
   </section>
   </>;
 }
