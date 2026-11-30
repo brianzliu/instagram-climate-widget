@@ -198,12 +198,21 @@ function missingBadgeReason(tile, record) {
   return '';
 }
 
-function missingBadges() {
+function showBadgeDetails(disclosure, highlight) {
   const saved = savedGridFindings();
-  return gridPosts(document, Infinity).flatMap((tile, index) => {
-    const reason = missingBadgeReason(tile, saved.get(tile.url));
-    return reason ? [{ tile, number: index + 1, reason }] : [];
+  const tiles = gridPosts(document, Infinity);
+  const details = tiles.map((tile, index) => {
+    const record = saved.get(tile.url);
+    const state = missingBadgeReason(tile, record) || (
+      record.finding.signal === 'supportive' ? 'Green checkmark.' :
+        record.finding.signal === 'higherImpact' ? 'Follow-up badge.' : 'Neutral scan badge.'
+    );
+    return `<li><a href="${escape(tile.url)}">Post ${index + 1}</a> · ${escape(state)}</li>`;
   });
+  disclosure.querySelector('p').textContent = highlight
+    ? `This scan contains Highlights or Stories. Grid posts detected: ${tiles.length}.`
+    : `Grid posts detected: ${tiles.length}.`;
+  disclosure.querySelector('ul').innerHTML = details.join('');
 }
 
 function updateMarkers() {
@@ -211,13 +220,9 @@ function updateMarkers() {
   const active = new Set();
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let newCount = 0;
-  let hasMissingBadge = false;
   if (profile) for (const tile of gridPosts(document, Infinity)) {
     const record = saved.get(tile.url);
-    if (missingBadgeReason(tile, record)) {
-      hasMissingBadge = true;
-      continue;
-    }
+    if (missingBadgeReason(tile, record)) continue;
     active.add(tile.link);
     const label = `Last scan: ${observationText(record.finding)}`;
     const catId = inferPostCategory(record.finding, record.post);
@@ -289,8 +294,6 @@ function updateMarkers() {
       }
     }
   }
-  const badgeDisclosure = shadow?.getElementById('scan-badge-details');
-  if (badgeDisclosure) badgeDisclosure.hidden = !hasMissingBadge;
   for (const [link, { element, originalPosition }] of markers) {
     if (active.has(link)) continue;
     element.remove();
@@ -744,9 +747,7 @@ function showResults(data) {
     ? renderReactionBar({ username: currentUsername, journal: personalJournal, escape })
     : '';
   const missing = postFindings.filter(finding => finding.signal === 'notAnalyzed').length;
-  const badgeDetails = !highlight
-    ? `<details class="scan-badge-details" id="scan-badge-details"${missingBadges().length ? '' : ' hidden'}><summary>Missing checkmarks</summary><ol></ol></details>`
-    : '';
+  const badgeDetails = '<details class="scan-badge-details" id="scan-badge-details"><summary>Checkmark status</summary><p></p><ul></ul></details>';
   const item = highlight ? 'Highlight' : 'post';
   const journalUrl = api.runtime.getURL?.('index.html#journal') || '#journal';
   const footer = `<div class="result-actions">
@@ -755,20 +756,14 @@ function showResults(data) {
       ? `<a class="saved-state" id="journal" href="${escape(journalUrl)}"><span aria-hidden="true">✓ </span>Saved to journal <span aria-hidden="true">↗</span></a>`
       : '<button class="text-link" id="save">Retry saving to journal</button>'}
   </div>`;
-  shell(`${sharedThemesLabel}${batchLogCta}${themeChips}${actions ? `<div class="action-scroll">${actions}</div>` : '<p class="empty-result">No climate actions spotted.</p>'}${reactionBar}
+  shell(`${badgeDetails}${sharedThemesLabel}${batchLogCta}${themeChips}${actions ? `<div class="action-scroll">${actions}</div>` : '<p class="empty-result">No climate actions spotted.</p>'}${reactionBar}
     ${missing ? `<p role="status">${missing} ${item}${missing === 1 ? '' : 's'} couldn't be checked. Tap ↻ to retry.</p>` : ''}
-    ${badgeDetails}
     ${shareCandidates.length ? '<button class="secondary" id="review-share">Share photos</button>' : ''}`, footer, { showBack: true });
 
   bindJournalButton();
   const badgeDisclosure = shadow.getElementById('scan-badge-details');
   badgeDisclosure?.addEventListener('toggle', () => {
-    if (!badgeDisclosure.open) return;
-    const badges = missingBadges();
-    badgeDisclosure.querySelector('ol').innerHTML = badges.length
-      ? badges.map(({ tile, number, reason }) =>
-        `<li><a href="${escape(tile.url)}">Post ${number}</a> · ${escape(reason)}</li>`).join('')
-      : '<li>All visible posts have badges.</li>';
+    if (badgeDisclosure.open) showBadgeDetails(badgeDisclosure, highlight);
   });
   shadow.getElementById('review-all-log')?.addEventListener('click', () => reviewBatchLog(data, unloggedOwnItems));
   shadow.getElementById('save')?.addEventListener('click', async event => {
@@ -1150,7 +1145,7 @@ function scheduleMount() {
 const observer = new MutationObserver(mutations => {
   if (!mutations.every(m => isInternalWidgetNode(m.target))) scheduleMount();
 });
-observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: ['src', 'srcset', 'sizes', 'alt', 'aria-label'] });
+observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: ['src', 'srcset', 'sizes', 'alt', 'aria-label', 'href'] });
 window.addEventListener('scroll', positionWidget, { passive: true });
 window.addEventListener('resize', () => {
   positionWidget();

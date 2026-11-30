@@ -140,8 +140,13 @@ export async function readProfileAvatarUrl(expectedUsername) {
 export function gridPosts(doc, limit = 10) {
   const seen = new Set(); const posts = [];
   // Preserve visual grid order. Pinned posts intentionally count toward the first 10.
+  const instagramHosts = ['www.instagram.com', 'instagram.com'];
   for (const link of doc.querySelectorAll('main a[href]')) {
-    const match = /^\/(?:[\w.]+\/)?(p|reel)\/([A-Za-z0-9_-]+)\/?/.exec(link.getAttribute('href'));
+    let url;
+    try { url = new URL(link.href); }
+    catch { continue; }
+    if (url.protocol !== 'https:' || !instagramHosts.includes(url.hostname)) continue;
+    const match = /^\/(?:[\w.]+\/)?(p|reel)\/([A-Za-z0-9_-]+)\/?$/.exec(url.pathname);
     const img = link.querySelector('img');
     if (!match || !img || seen.has(match[2])) continue;
     seen.add(match[2]);

@@ -14,7 +14,7 @@ test('grid badges refresh when a responsive cover changes without an attribute u
   const preview = `${cdn}/large/1234_5678_n.jpg`;
   const narrow = `${cdn}/small/1234_5678_n.avif`;
   const different = `${cdn}/large/8765_4321_n.jpg`;
-  const grid = `<a href="/p/rightmost/"><picture>
+  const grid = `<a href="https://www.instagram.com/p/rightmost/?source=grid"><picture>
     <source media="(max-width: 950px)" srcset="${narrow}">
     <img src="${different}" alt="Coastal trail" width="240" height="240">
   </picture></a>`;
@@ -35,7 +35,7 @@ test('grid badges refresh when a responsive cover changes without an attribute u
     };
   }, gridRevision({ preview, alt: 'Coastal trail', edited: false }));
   await page.addScriptTag({ content: await readFile('dist/chromium/content.js', 'utf8') });
-  const tile = page.locator('a[href="/p/rightmost/"]');
+  const tile = page.locator('a[href*="/p/rightmost/"]');
   const marker = tile.locator('touch-grass-scanned');
   await expect(tile.locator('img')).toHaveJSProperty('currentSrc', different);
   await expect(marker).toHaveCount(0);
@@ -96,6 +96,11 @@ test('profile widget scans and saves posts, showing only dated actions', async (
   expect(await page.evaluate(() => saved[0].avatar)).toMatch(/^data:image\/jpeg;base64,/);
   expect(await page.evaluate(() => JSON.stringify(sentPosts).includes(avatar))).toBe(false);
   await expect(page.locator('touch-grass-scanned')).toHaveCount(10);
+  const checkmarkStatus = widget.getByText('Checkmark status', { exact: true });
+  await checkmarkStatus.click();
+  await expect(widget.getByText('Grid posts detected: 10.')).toBeVisible();
+  await expect(widget.getByText('Green checkmark.', { exact: false })).toHaveCount(9);
+  await checkmarkStatus.click();
   await expect(page.locator('touch-grass-scanned').first()).toHaveAttribute('title', /^Last scan: /);
   const secondTile = page.locator('a[href="/p/post1/"]');
   await secondTile.evaluate(tile => tile.querySelector('touch-grass-scanned').remove());
@@ -150,7 +155,7 @@ test('partial scans mark completed posts and explain why other checkmarks are mi
   await expect(page.locator('touch-grass-scanned')).toHaveCount(1);
   await expect(page.locator('a[href="/p/post0/"] touch-grass-scanned')).toBeVisible();
   await expect(widget.getByText(/model findings|caption|collection notes|positive action spotted/i)).toHaveCount(0);
-  const badgeHelp = widget.getByText('Missing checkmarks', { exact: true });
+  const badgeHelp = widget.getByText('Checkmark status', { exact: true });
   await badgeHelp.click();
   await expect(widget.getByRole('link', { name: 'Post 2', exact: true })).toHaveAttribute('href', 'https://www.instagram.com/p/post1/');
   await expect(widget.getByText('The scan did not finish for this post.', { exact: false })).toHaveCount(9);
