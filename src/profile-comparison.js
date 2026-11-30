@@ -1,6 +1,6 @@
 import { CATEGORIES, classifyCaption, dateKey } from './domain.js';
 import { journalObservations, observationDate } from './journal-observations.js';
-import { postActivity } from './post-activities.js';
+import { postActivity, postPhotoAttributes } from './post-activities.js';
 import { observationText } from './observation-text.js';
 
 export const PROFILE_SIGNALS = [
@@ -59,6 +59,9 @@ export function getProfileComparisons(journal, range) {
     row.signals[signal]++;
     const activity = postActivity(post.finding);
     if (activity) row.activities[activity] = (row.activities[activity] || 0) + 1;
+    for (const attribute of postPhotoAttributes(post.finding)) {
+      row.activities[attribute] = (row.activities[attribute] || 0) + 1;
+    }
     if (signal === 'supportive' && post.date) row.dates.add(post.date);
   }
 

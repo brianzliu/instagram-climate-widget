@@ -3,7 +3,7 @@ import { ArrowUpRight, ExternalLink, Heart, Instagram, Lightbulb, Pencil, Sprout
 import ProfileAvatar from './ProfileAvatar.jsx';
 import ScanPhotoGallery from './ScanPhotoGallery.jsx';
 import { journalObservations } from './journal-observations.js';
-import { POST_ACTIVITIES, postActivity } from './post-activities.js';
+import { PHOTO_ATTRIBUTES, POST_ACTIVITIES, postActivity } from './post-activities.js';
 import { observationText } from './observation-text.js';
 import { communityFeedPosts, getProfileComparisons, normalizeInstagramHandle } from './profile-comparison.js';
 import './profile-comparison.css';
@@ -71,7 +71,7 @@ export default function ProfileComparison({ handle, myAvatar, journal, unloggedS
     : feedItems.filter(item => item.username === feedAuthor);
   const visibleFeed = showAllFeed || feedAuthor !== 'all' ? filteredFeed : filteredFeed.slice(0, 8);
 
-  const activityRows = Object.entries(POST_ACTIVITIES)
+  const activityRows = Object.entries({ ...POST_ACTIVITIES, ...PHOTO_ATTRIBUTES })
     .filter(([id]) => columns.some(profile => profile?.activities[id]));
   const peerHighlights = useMemo(() => {
     const highlights = new Map();
@@ -132,8 +132,8 @@ export default function ProfileComparison({ handle, myAvatar, journal, unloggedS
       </table>
     </div>
     <p className="profile-comparison-note">{activityRows.length
-      ? 'Activity counts show how many scanned posts or Highlights mention or depict each activity.'
-      : 'No specific activities identified in the scans for these profiles.'}</p>
+      ? 'Counts show how many scanned posts or Highlights mention or depict each activity or photo theme.'
+      : 'No activities or photo themes identified in these scans.'}</p>
     {comparedPeers.map(profile => {
       const handle = profile.username;
       const highlights = peerHighlights.get(handle) ?? [];

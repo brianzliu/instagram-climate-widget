@@ -108,3 +108,13 @@ test('communityFeedPosts builds a sorted feed with category badges and logged st
   assert.equal(feed[1].category.short, 'Transport');
   assert.equal(feed[1].logged, true);
 });
+
+test('photo themes count once per post and use saved tags when available', () => {
+  const observedPosts = [
+    { signal: 'supportive', activity: 'none', attributes: ['sunset', 'coastal', 'sunset', 'unknown'], evidence: 'A boat.' },
+    { signal: 'supportive', activity: 'none', evidence: 'Boats in a coastal harbor at sunset.' },
+    { signal: 'supportive', attributes: [], evidence: 'A mountain.' },
+    { signal: 'uncertain', attributes: ['wildlife'] },
+  ].map((finding, index) => ({ id: `instagram:${index}`, username: 'example', finding }));
+  assert.deepEqual(getProfileComparisons({ observedPosts })[0].activities, { sunset: 2, coastal: 2, watercraft: 1 });
+});
