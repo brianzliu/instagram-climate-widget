@@ -26,6 +26,9 @@ import {
 const api = globalThis.browser || chrome;
 let host, shadow, profile, currentUsername, busy = false, canceled = false, result = null, collapsed = false;
 let showScanOptions = false;
+const WIDGET_SIZE_KEY = 'touch-grass:widget-size';
+const WIDGET_WIDTHS = { standard: 296, large: 380, extra: 460 };
+let widgetSize = 'standard';
 let sharedProfile, shareEnabled, shareCandidates = [], scanContext = 0;
 let personalJournal = null, ownHandle = '', selectedTheme = null, activeLogPostId = null;
 const loggedPostIds = new Set();
@@ -58,8 +61,21 @@ function shell(body, footer = '', { showBack = false } = {}) {
     : '';
   const panel = collapsed
     ? `<button class="collapsed" id="expand" aria-label="Open Touch Grass"${preview ? ' aria-describedby="shared-tooltip"' : ''}><img class="grass-logo" src="${grassLogo}" alt="">Touch Grass</button>${preview ? `<div id="shared-tooltip" class="profile-tooltip" role="tooltip">${preview}</div>` : ''}`
-    : `<div class="widget"><div class="widget-header">${back}<img class="grass-logo" src="${grassLogo}" alt=""><span class="wordmark">Touch Grass</span><button class="close" id="collapse" aria-label="Collapse climate widget">×</button></div><div class="body">${body}</div>${footer}</div>`;
+    : `<div class="widget"><div class="widget-header">${back}<img class="grass-logo" src="${grassLogo}" alt=""><span class="wordmark">Touch Grass</span>
+      <label class="widget-size" title="Widget size"><span aria-hidden="true">⤢</span><select id="widget-size" aria-label="Widget size"><option value="standard">Standard</option><option value="large">Large</option><option value="extra">Extra large</option></select></label>
+      <button class="close" id="collapse" aria-label="Collapse climate widget">×</button></div><div class="body">${body}</div>${footer}</div>`;
   shadow.innerHTML = `<style>${styles}</style>${panel}`;
+  const sizeControl = shadow.getElementById('widget-size');
+  if (sizeControl) {
+    sizeControl.value = widgetSize;
+    sizeControl.addEventListener('change', () => {
+      keepWidgetOpen();
+      widgetSize = sizeControl.value;
+      positionWidget();
+      scheduleMarkerLayout();
+      api.storage.local.set?.({ [WIDGET_SIZE_KEY]: widgetSize })?.catch(() => {});
+    });
+  }
   shadow.getElementById('back-to-scan')?.addEventListener('click', backToScanOptions);
   shadow.getElementById('collapse')?.addEventListener('click', event => {
     keepWidgetOpen();
@@ -1020,13 +1036,14 @@ function positionWidget() {
   const gap = 14;
   const edge = 12;
   const minPanelWidth = 196;
-  const maxPanelWidth = 296;
+  const maxPanelWidth = WIDGET_WIDTHS[widgetSize];
   const leftRail = [...document.querySelectorAll('nav, aside, [role="navigation"]')]
     .map(element => element.getBoundingClientRect())
     .filter(rail => rail.left <= edge && rail.right <= rect.left && rail.height >= innerHeight / 2)
     .reduce((right, rail) => Math.max(right, rail.right), 0);
   const availableWidth = rect.left - gap - Math.max(edge, leftRail + gap);
   const compact = collapsed && !sharedProfile;
+  host.dataset.size = widgetSize;
 
   if (availableWidth < minPanelWidth) {
     // Place the widget in the normal flow when the space beside the avatar is narrow.
@@ -1039,12 +1056,14 @@ function positionWidget() {
     }
     host.dataset.placement = 'inline';
     host.style.cssText = `width:${compact ? 155 : maxPanelWidth}px`;
+    host.toggleAttribute('data-narrow', host.offsetWidth < 240);
     return;
   }
 
   if (host.parentNode !== document.documentElement) document.documentElement.append(host);
   host.dataset.placement = 'left';
   const width = compact ? 155 : Math.min(maxPanelWidth, availableWidth);
+  host.toggleAttribute('data-narrow', width < 240);
   const left = rect.left - gap - width;
   const maxHeight = innerHeight - 2 * edge;
   host.style.width = `${width}px`;
@@ -1099,8 +1118,16 @@ function mount() {
   render();
   const context = scanContext;
   const username = currentUsername;
-  api.storage.local.get(['evergreen:personal:v1', 'touch-grass:instagram-handle']).then(stored => {
-    if (scanContext !== context || busy) return;
+  api.storage.local.get(['evergreen:personal:v1', 'touch-grass:instagram-handle', WIDGET_SIZE_KEY]).then(stored => {
+    if (scanContext !== context) return;
+    const savedSize = stored?.[WIDGET_SIZE_KEY];
+    if (Object.hasOwn(WIDGET_WIDTHS, savedSize) && widgetSize !== savedSize) {
+      widgetSize = savedSize;
+      const sizeControl = shadow.getElementById('widget-size');
+      if (sizeControl) sizeControl.value = widgetSize;
+      positionWidget();
+    }
+    if (busy) return;
     const journal = stored?.['evergreen:personal:v1'];
     personalJournal = journal || null;
     ownHandle = normalizeInstagramHandle(stored?.['touch-grass:instagram-handle'] || '');

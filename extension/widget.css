@@ -1,4 +1,6 @@
 :host { all: initial; display: block; position: fixed; z-index: 2147483000; width: 296px; color: #294b35; color-scheme: light; font: 13px/1.6 "Avenir Next", -apple-system, BlinkMacSystemFont, sans-serif; }
+:host([data-size="large"]) { --action-size: 16px; --action-height: min(350px, 52dvh); --wordmark-size: 16px; }
+:host([data-size="extra"]) { --action-size: 18px; --action-height: min(490px, 62dvh); --wordmark-size: 18px; }
 * { box-sizing: border-box; }
 button, a { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; }
@@ -7,10 +9,17 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .widget { border: 1px solid #e0e7d7; border-radius: 18px; background: #fafbf7; box-shadow: 0 8px 32px #273c2014; overflow: hidden; animation: widget-pop 260ms cubic-bezier(0.22, 1.24, 0.36, 1) both; }
 .widget-header { display: flex; align-items: center; gap: 7px; padding: 8px 14px; }
 .grass-logo { display: block; width: 20px; height: 20px; object-fit: contain; flex-shrink: 0; }
-.wordmark { font-size: 14px; font-weight: 650; }
+.wordmark { font-size: var(--wordmark-size, 14px); font-weight: 650; }
 .header-back { display: grid; flex: 0 0 24px; place-items: center; height: 28px; padding: 0; border-radius: 5px; color: #4c683c; font-size: 18px; line-height: 1; }
 .header-back:hover { background: #e8efdc; }
+.widget-size { position: relative; display: grid; flex: 0 0 26px; place-items: center; height: 28px; margin-left: auto; border-radius: 5px; color: #4c683c; font-size: 21px; line-height: 1; }
+.widget-size:hover { background: #e8efdc; }
+.widget-size:focus-within { outline: 2px solid #7f9d52; }
+.widget-size select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .close { margin-left: auto; width: 28px; height: 28px; padding: 0; color: #647856; font-size: 20px; line-height: 1; border-radius: 4px; }
+.widget-size + .close { flex: 0 0 24px; margin-left: 0; }
+:host([data-narrow]) .widget-header { gap: 4px; padding-inline: 8px; }
+:host([data-narrow]) .wordmark { font-size: 14px; }
 .close:hover { color: #294b35; }
 .body { padding: 2px 14px 12px; }
 .body h2 { font-size: 17px; font-weight: 650; letter-spacing: -.4px; line-height: 1.4; margin: 0 0 8px; overflow-wrap: anywhere; }
@@ -57,8 +66,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .share-photos img { max-width: 46%; height: 64px; object-fit: cover; border-radius: 6px; }
 .share-form .primary { margin-top: 8px; }
 
-.action-scroll { max-height: 240px; overflow-y: auto; scrollbar-width: thin; }
-.action-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 7px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.action-scroll { max-height: var(--action-height, 240px); overflow-y: auto; scrollbar-width: thin; }
+.action-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 7px; font-size: var(--action-size, 14px); line-height: 1.45; overflow-wrap: anywhere; }
 .action-list li { padding: 8px 10px; border-radius: 10px; background: #f2f6ea; animation: finding-in 220ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--item-idx, 0) * 35ms) both; }
 .action-list li.nudge { background: #fff4e8; }
 .action-list strong { color: #294b35; font-weight: 750; }

@@ -26,6 +26,8 @@ Version 0.5 retains the original Firefox add-on ID and storage keys. Reload the 
 3. The widget lists actions by post date. Click **Saved to journal** to open **Instagram observations**. Click the thumbnail on a journal or Community card to see previews of the photos collected for that post. The extension keeps compressed previews in a limited local cache and prioritizes newer scans. Rescan older posts to add previews when Instagram supplies the photos. Observations stay separate from your personal actions and recap.
 4. Open **Climate Wrapped** and choose **Day**, **Week**, or **Month**. Each selection opens the most recently completed period in your local time. Weeks start Monday. A recap appears after the period closes if it contains at least one logged action. Select an active day to explore what you logged, or save the recap as an image. Recaps count recorded actions, with no emissions estimate.
 
+Use **Widget size** (⤢) beside the close button to switch between **Standard**, **Large**, and **Extra large**. Larger sizes increase the text and the space for scan results. The widget fits the available width and remembers the setting in this browser.
+
 Use `npm run dev` for the web app on `http://127.0.0.1:5173`. The browser version opens a clearly labelled fictional demo. Use **Start my journal** for an empty personal journal. The extension and the website have separate private storage. To bring actions from the extension to the website, export your personal journal JSON in **Settings & data** and use **Import personal actions** on the site. Import restores actions, including actions you confirmed from Instagram. Scan evidence remains in the original journal.
 
 ## Compare your actions with climate facts

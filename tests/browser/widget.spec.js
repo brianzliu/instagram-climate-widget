@@ -71,7 +71,10 @@ test('profile widget scans and saves posts, showing only dated actions', async (
       if(data.type==='START_ANALYSIS'){window.sentPosts=data.posts;return {id:'11111111-1111-4111-8111-111111111111'};}
       if(data.type==='ANALYSIS_STATUS') return {state:'done',result:{analysis:{...answer,posts:answer.posts.slice(0,window.sentPosts.length)},model:'test/vision',analysisPolicyVersion:window.analysisPolicyVersion}};
       if(data.type==='SAVE_PROFILE'){window.saved.push(data.profile);return {ok:true};}
-      return {ok:true};}},storage:{local:{get:async()=>({})}}};
+      return {ok:true};}},storage:{local:{
+        get:async()=>window.widgetPreferences || {},
+        set:async settings=>{ window.widgetPreferences = settings; },
+      }}};
     const canvas = document.createElement('canvas');
     window.avatar = canvas.toDataURL('image/jpeg');
   }, {image:IMAGE,answer,avatarUrl});
@@ -83,6 +86,15 @@ test('profile widget scans and saves posts, showing only dated actions', async (
   await page.evaluate(() => { window.journalView = null; });
   await widget.getByRole('button',{name:'Scan posts'}).click();
   await expect(widget.locator('.action-list strong').first()).toHaveText('Feb. 2024');
+  const size = widget.getByRole('combobox', { name: 'Widget size' });
+  const standardWidth = (await widget.boundingBox()).width;
+  await size.selectOption({ label: 'Extra large' });
+  await expect(widget.locator('.action-list')).toHaveCSS('font-size', '18px');
+  await expect(widget.locator('.action-scroll')).toHaveCSS('max-height', '490px');
+  expect((await widget.boundingBox()).width).toBeGreaterThan(standardWidth);
+  expect(await page.evaluate(() => window.widgetPreferences['touch-grass:widget-size'])).toBe('extra');
+  await size.selectOption({ label: 'Standard' });
+  await expect(widget.locator('.action-list')).toHaveCSS('font-size', '14px');
   await expect(widget.getByText('@sample', { exact: false })).toHaveCount(0);
   await expect(widget.getByText(/positive actions spotted|posts read|collection notes|Caption:/i)).toHaveCount(0);
   await expect(widget.locator('.nudge')).toContainText('Try taking bulky waste to a collection site.');
@@ -361,6 +373,7 @@ test('the avatar reveals the widget on the left, with keyboard and narrow-screen
   await page.addStyleTag({ content: '@media (max-width: 500px) { aside { display: none; } main { margin-left: 0 !important; } }' });
   await page.setViewportSize({ width: 390, height: 780 });
   await expect(widget).toHaveAttribute('data-placement', 'inline');
+  await widget.getByRole('combobox', { name: 'Widget size' }).selectOption({ label: 'Extra large' });
   expect((await widget.boundingBox()).y).toBeGreaterThanOrEqual((await page.locator('header').boundingBox()).y + (await page.locator('header').boundingBox()).height);
   expect(right(await widget.boundingBox())).toBeLessThanOrEqual(390);
 
