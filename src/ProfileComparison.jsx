@@ -1,5 +1,9 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, ExternalLink, Heart, Instagram, Lightbulb, Pencil, Sprout, Trash2 } from 'lucide-react';
+import {
+  ArrowUpRight, Bike, Binoculars, Bus, Camera, ExternalLink, Footprints, Heart,
+  Instagram, Lightbulb, Mountain, Pencil, Recycle, Sailboat, Shirt, Sprout,
+  Sunset, Trash2, Trees, Utensils, Waves, Wrench,
+} from 'lucide-react';
 import ProfileAvatar from './ProfileAvatar.jsx';
 import ScanPhotoGallery from './ScanPhotoGallery.jsx';
 import { journalObservations } from './journal-observations.js';
@@ -15,6 +19,37 @@ const reactions = [
   { id: 'inspired', label: 'Inspired', icon: Sprout },
   { id: 'useful', label: 'Useful idea', icon: Lightbulb },
 ];
+
+const metricIcons = {
+  transit: Bus, cycling: Bike, walking: Footprints, plantForward: Sprout, reuse: Recycle,
+  repair: Wrench, secondhand: Shirt, foodWaste: Utensils, gardening: Sprout, cleanup: Trash2,
+  coastal: Waves, sunset: Sunset, greenery: Trees, watercraft: Sailboat,
+  mountains: Mountain, wildlife: Binoculars, outdoorWalking: Footprints,
+};
+
+function ComparisonRow({ label, icon: Icon, columns, scale, rowIndex, activity }) {
+  return <tr style={{ '--row-index': Math.min(rowIndex, 7) }}>
+    <th scope="row">
+      <span className="profile-metric-label">
+        <Icon aria-hidden="true" size={19} />
+        <span>{label}</span>
+      </span>
+    </th>
+    {columns.map((profile, i) => {
+      const count = activity
+        ? (profile?.analyzed ? profile.activities[activity] ?? 0 : null)
+        : profile?.analyzed;
+      return <td key={profile?.username ?? i}>
+        <span className="profile-metric-value">
+          <span className="profile-metric-count">{count ?? '–'}</span>
+          {count != null && <span className="profile-metric-track" aria-hidden="true">
+            {count > 0 && <span className="profile-metric-fill" style={{ width: `${count / scale * 100}%` }} />}
+          </span>}
+        </span>
+      </td>;
+    })}
+  </tr>;
+}
 
 function InstagramLink({ className }) {
   return <a className={className} href="https://www.instagram.com/" target="_blank" rel="noreferrer">Open Instagram<ArrowUpRight size={14} /></a>;
@@ -66,6 +101,7 @@ export default function ProfileComparison({ handle, myAvatar, journal, unloggedS
   const secondPeer = peers.find(profile => profile.username === selectedSecondPeer && profile !== peer);
   const comparedPeers = [peer, secondPeer].filter(Boolean);
   const columns = [self, peer, ...(secondPeer ? [secondPeer] : [])];
+  const comparisonScale = Math.max(1, ...columns.map(profile => profile?.analyzed ?? 0));
   const filteredFeed = feedAuthor === 'all'
     ? feedItems
     : feedItems.filter(item => item.username === feedAuthor);
@@ -123,11 +159,11 @@ export default function ProfileComparison({ handle, myAvatar, journal, unloggedS
           {secondPeer && <th scope="col"><ProfileHeading username={secondPeer.username} profile={secondPeer} onDeleteProfile={onDeleteProfile} onViewPosts={onViewPosts} /></th>}
         </tr></thead>
         <tbody>
-          <tr><th scope="row">Posts checked</th>{columns.map((profile, i) => <td key={profile?.username ?? i}>{profile?.analyzed ?? '–'}</td>)}</tr>
-          {activityRows.map(([id, label]) => <tr key={id}>
-            <th scope="row">{label}</th>
-            {columns.map((profile, i) => <td key={profile?.username ?? i}>{profile?.analyzed ? profile.activities[id] ?? 0 : '–'}</td>)}
-          </tr>)}
+          <ComparisonRow label="Posts checked" icon={Camera} columns={columns} scale={comparisonScale} rowIndex={0} />
+          {activityRows.map(([id, label], index) => (
+            <ComparisonRow key={id} label={label} icon={metricIcons[id]} columns={columns}
+              scale={comparisonScale} rowIndex={index + 1} activity={id} />
+          ))}
         </tbody>
       </table>
     </div>

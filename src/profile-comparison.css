@@ -32,11 +32,35 @@
 .profile-comparison-table tbody th, .profile-comparison-table tbody td { border-top: 1px solid var(--line); }
 .profile-comparison-table tbody tr:nth-child(2n) { background: #f9faf2; }
 .profile-comparison-table tbody th { font-weight: 500; color: var(--muted); }
-.profile-comparison-table tbody td { font-variant-numeric: tabular-nums; }
+.profile-comparison-table tbody td:nth-child(2) { --profile-fill: #658f40; --profile-track: #e8efd9; }
+.profile-comparison-table tbody td:nth-child(3) { --profile-fill: #8464aa; --profile-track: #eee6f5; }
+.profile-comparison-table tbody td:nth-child(4) { --profile-fill: #387e7d; --profile-track: #e0eeeb; }
+
+.profile-metric-label, .profile-metric-value { display: flex; align-items: center; gap: 9px; }
+.profile-metric-label svg {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+  border-radius: 8px;
+  background: #edf1df;
+  color: var(--green);
+}
+.profile-metric-count { min-width: 2ch; font-weight: 650; font-variant-numeric: tabular-nums; }
+.profile-metric-track { flex: 1; height: 12px; overflow: hidden; border-radius: 999px; background: var(--profile-track); }
+.profile-metric-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--profile-fill);
+  box-shadow: inset 0 2px 0 #ffffff30;
+  transform-origin: left center;
+}
 
 .profile-column { min-height: 108px; padding: 12px; border-radius: 12px 12px 12px 4px; }
 .profile-column-mine { background: var(--lime); }
 .profile-column-peer { background: var(--lilac); }
+.profile-comparison-table th:nth-child(4) .profile-column { background: #d8eeea; }
 .profile-column-name, .profile-column-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
 .profile-column-name { min-height: 64px; }
 .profile-column-identity { min-width: 0; }
@@ -60,8 +84,14 @@
 .profile-reactions button[aria-pressed="true"] svg { fill: color-mix(in srgb, currentColor 24%, transparent); }
 
 @media (prefers-reduced-motion: no-preference) {
+  .profile-metric-fill { animation: profile-bar-grow 650ms cubic-bezier(.22, .9, .3, 1) backwards; animation-delay: calc(55ms * var(--row-index)); }
   .profile-reactions button { transition: background-color .16s, border-color .16s; }
   .profile-reactions button[aria-pressed="true"] svg { animation: profile-reaction-pop .24s ease-out; }
+}
+
+@keyframes profile-bar-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 
 @keyframes profile-reaction-pop {
@@ -291,4 +321,7 @@
   .profile-metric-column { width: 34%; }
   .profile-column { padding: 7px; }
   .profile-column-name { display: grid; justify-items: start; }
+  .profile-metric-label, .profile-metric-value { gap: 5px; }
+  .profile-metric-label svg { flex-basis: 23px; width: 23px; height: 23px; padding: 3px; }
+  .profile-metric-track { height: 9px; }
 }
