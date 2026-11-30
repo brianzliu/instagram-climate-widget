@@ -14,12 +14,12 @@ test('handles, scanned profiles and reactions work together in Community', async
     const key = 'evergreen:personal:v1';
     if (localStorage.getItem(key)) return;
     const observedPosts = [
-      ['mine1', 'my.profile', '2026-11-01', 'supportive'],
-      ['mine2', 'my.profile', '2026-11-02', 'supportive'],
-      ['first', 'outside_ig', '2026-11-01', 'supportive'],
-      ['second', 'another', null, 'uncertain'],
-    ].map(([id, username, publishedDate, signal]) => ({
-      id: `instagram:${id}`, username, publishedDate, finding: { signal },
+      ['mine1', 'my.profile', '2026-11-01', 'supportive', 'Took a hike in a park.'],
+      ['mine2', 'my.profile', '2026-11-02', 'supportive', 'Took the bus to class.'],
+      ['first', 'outside_ig', '2026-11-01', 'supportive', 'Hiked on a local trail.'],
+      ['second', 'another', null, 'uncertain', 'Maybe a bike ride.'],
+    ].map(([id, username, publishedDate, signal, observation]) => ({
+      id: `instagram:${id}`, username, publishedDate, finding: { signal, observation },
     }));
     const photo = document.createElement('canvas');
     photo.width = photo.height = 64;
@@ -38,15 +38,16 @@ test('handles, scanned profiles and reactions work together in Community', async
   const peerPhoto = table.getByRole('columnheader', { name: /@outside_ig/ }).locator('img');
   await expect(peerPhoto).toBeVisible();
   await expect(peerPhoto).toHaveJSProperty('naturalWidth', 64);
-  await expect(table.getByRole('row', { name: /Best streak/ }).getByRole('cell')).toHaveText(['2 days', '1 day']);
-  await expect(table.getByRole('row', { name: /Positive/ }).getByRole('cell')).toHaveText(['2', '1']);
+  await expect(table.getByRole('row', { name: 'Posts checked' }).getByRole('cell')).toHaveText(['2', '1']);
+  await expect(table.getByRole('row', { name: 'Walking and hiking' }).getByRole('cell')).toHaveText(['1', '1']);
+  await expect(table.getByRole('row', { name: 'Public transit' }).getByRole('cell')).toHaveText(['1', '0']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   await page.getByRole('button', { name: 'Cheer', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Cheer', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('combobox', { name: 'Compare with' }).selectOption('another');
   await expect(page.getByRole('button', { name: 'Cheer', exact: true })).toHaveAttribute('aria-pressed', 'false');
-  await expect(table.getByRole('row', { name: /Best streak/ }).getByRole('cell')).toHaveText(['2 days', 'No dates']);
+  await expect(table.getByRole('row', { name: 'Walking and hiking' }).getByRole('cell')).toHaveText(['1', '0']);
 
   await page.reload();
   await expect(table.getByRole('columnheader', { name: /@my\.profile/ })).toBeVisible();

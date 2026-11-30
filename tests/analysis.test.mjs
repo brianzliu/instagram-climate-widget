@@ -12,6 +12,11 @@ test('findings cover the exact sample and use recognized signals', () => {
   assert.throws(() => validateAnalysis(sampleAnalysis(2), 1));
   const duplicate = sampleAnalysis(2); duplicate.posts[1].index = 1; assert.throws(() => validateAnalysis(duplicate, 2));
   const invalid = sampleAnalysis(); invalid.posts[0].signal = 'unknown'; assert.throws(() => validateAnalysis(invalid, 1));
+  const labeled = sampleAnalysis();
+  labeled.posts[0].activity = 'plantForward';
+  assert.equal(validateAnalysis(labeled, 1).posts[0].activity, 'plantForward');
+  labeled.posts[0].activity = 'unknown';
+  assert.equal(validateAnalysis(labeled, 1).posts[0].activity, undefined);
 });
 test('only bounded inline images reach OpenRouter, with captions paired by post', () => {
   assert.equal(validateInput({ posts: [post] }).length, 1);
@@ -27,6 +32,7 @@ test('only bounded inline images reach OpenRouter, with captions paired by post'
   assert.equal(schemaForPostCount(10).properties.posts.minItems, 10);
   assert.equal(schemaForPostCount(10).properties.posts.maxItems, 10);
   assert.equal(schemaForPostCount(2).properties.posts.items.properties.index.maximum, 2);
+  assert.ok(schemaForPostCount(2).properties.posts.items.properties.activity.enum.includes('walking'));
   assert.throws(() => schemaForPostCount(0));
 });
 

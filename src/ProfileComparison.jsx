@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { ArrowUpRight, ExternalLink, Heart, Instagram, Lightbulb, Pencil, Sprout, Trash2 } from 'lucide-react';
 import ProfileAvatar from './ProfileAvatar.jsx';
-import { CATEGORIES, classifyCaption } from './domain.js';
 import { journalObservations } from './journal-observations.js';
-import { communityFeedPosts, getProfileComparisons, normalizeInstagramHandle, PROFILE_SIGNALS } from './profile-comparison.js';
+import { POST_ACTIVITIES, postActivity } from './post-activities.js';
+import { communityFeedPosts, getProfileComparisons, normalizeInstagramHandle } from './profile-comparison.js';
 import './profile-comparison.css';
 
 const shortFeedDate = date => (date ? new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Recent');
@@ -48,22 +48,6 @@ function ProfileHeading({ username, profile, avatar, mine, unloggedSelfCount = 0
   </div>;
 }
 
-function FindingCount({ row, signal }) {
-  if (!row) return <span className="profile-no-data" aria-label="No scan data">–</span>;
-  const count = row.signals[signal];
-  const percent = row.analyzed ? count / row.analyzed * 100 : 0;
-  return <div className="profile-finding-count">
-    <span className="profile-finding-track" aria-hidden="true"><i style={{ width: `${percent}%` }} /></span>
-    <strong>{count}</strong>
-  </div>;
-}
-
-function streakLabel(row) {
-  if (!row) return <span className="profile-no-data" aria-label="No scan data">–</span>;
-  if (!row.datedCount) return <span className="profile-no-data">No dates</span>;
-  return `${row.streak} ${row.streak === 1 ? 'day' : 'days'}`;
-}
-
 export default function ProfileComparison({ handle, myAvatar, journal, unloggedSelfCount = 0, onReviewSelf, onAddAction, onSetHandle, onReact, onDeleteProfile, onViewPosts, onPlanIdea }) {
   const profiles = useMemo(() => getProfileComparisons(journal), [journal]);
   const feedItems = useMemo(() => communityFeedPosts(journal), [journal]);
@@ -81,39 +65,16 @@ export default function ProfileComparison({ handle, myAvatar, journal, unloggedS
     : feedItems.filter(item => item.username === feedAuthor);
   const visibleFeed = showAllFeed || feedAuthor !== 'all' ? filteredFeed : filteredFeed.slice(0, 8);
 
-  const { peerIdea, peerHighlights, sharedThemes } = useMemo(() => {
-    if (!peer) return { peerIdea: '', peerHighlights: [], sharedThemes: [] };
-    const allObservations = journalObservations(journal);
-    const peerPosts = allObservations.filter(
-      post => !post.stale && normalizeInstagramHandle(post.username) === peer.username && post.finding?.signal === 'supportive',
-    );
-    const inferCategory = post => {
-      if (post.finding?.category && CATEGORIES[post.finding.category]) return post.finding.category;
-      return classifyCaption(`${post.finding?.observation || ''} ${post.caption || ''}`)[0]?.category || null;
-    };
-    const myCategories = new Set([
-      ...(journal.actions || []).map(a => a.category).filter(c => CATEGORIES[c]),
-      ...allObservations
-        .filter(post => !post.stale && username && normalizeInstagramHandle(post.username) === username && post.finding?.signal === 'supportive')
-        .map(inferCategory)
-        .filter(Boolean),
-    ]);
-    const peerCategories = new Set(peerPosts.map(inferCategory).filter(Boolean));
-    const shared = [...peerCategories].filter(cat => myCategories.has(cat)).map(cat => CATEGORIES[cat].short);
-    const highlights = peerPosts
-      .filter(post => post.finding?.observation?.trim())
+  const activityRows = Object.entries(POST_ACTIVITIES)
+    .filter(([id]) => self?.activities[id] || peer?.activities[id]);
+  const peerHighlights = useMemo(() => {
+    if (!peer) return [];
+    return journalObservations(journal)
+      .filter(post => !post.stale && normalizeInstagramHandle(post.username) === peer.username
+        && postActivity(post.finding) && post.finding.observation?.trim())
       .slice(0, 3)
-      .map(post => ({
-        id: post.id,
-        text: post.finding.observation.trim(),
-        category: inferCategory(post),
-      }));
-    return {
-      peerIdea: highlights[0]?.text || '',
-      peerHighlights: highlights,
-      sharedThemes: shared,
-    };
-  }, [journal, peer, username]);
+      .map(post => ({ id: post.id, text: post.finding.observation.trim() }));
+  }, [journal, peer]);
 
   if (!profiles.length) return <section className="profile-comparison-empty">
     <Instagram aria-hidden="true" size={28} />
@@ -263,23 +224,18 @@ export default function ProfileComparison({ handle, myAvatar, journal, unloggedS
       </tr></thead>
       <tbody>
         <tr><th scope="row">Posts checked</th><td>{self?.analyzed ?? '–'}</td><td>{peer?.analyzed ?? '–'}</td></tr>
-        {PROFILE_SIGNALS.map(({ id, label }) => <tr key={id}>
+        {activityRows.map(([id, label]) => <tr key={id}>
           <th scope="row">{label}</th>
-          <td className="profile-findings-mine"><FindingCount row={self} signal={id} /></td>
-          <td className="profile-findings-peer"><FindingCount row={peer} signal={id} /></td>
+          <td>{self?.analyzed ? self.activities[id] ?? 0 : '–'}</td>
+          <td>{peer?.analyzed ? peer.activities[id] ?? 0 : '–'}</td>
         </tr>)}
-        <tr><th scope="row">Best streak</th><td>{streakLabel(self)}</td><td>{streakLabel(peer)}</td></tr>
       </tbody>
     </table>
-    <p className="profile-comparison-note">Based on scanned posts &amp; Highlights.</p>
-    {peer && (sharedThemes.length > 0 || peerHighlights.length > 0) && (
+    <p className="profile-comparison-note">{activityRows.length
+      ? 'Activity counts show how many scanned posts or Highlights mention or depict each activity.'
+      : 'No specific activities identified in the scans for these profiles.'}</p>
+    {peerHighlights.length > 0 && (
       <div className="profile-peer-insights">
-        {sharedThemes.length > 0 && (
-          <p className="profile-shared-themes">
-            <strong>Shared themes:</strong> {sharedThemes.join(' · ')}
-          </p>
-        )}
-        {peerHighlights.length > 0 && (
           <ul className="profile-peer-highlights" aria-label={`Highlights from @${peer.username}`}>
             {peerHighlights.map(item => (
               <li key={item.id}>
@@ -292,7 +248,6 @@ export default function ProfileComparison({ handle, myAvatar, journal, unloggedS
               </li>
             ))}
           </ul>
-        )}
       </div>
     )}
     {peer && <div className="profile-reactions">
@@ -303,9 +258,9 @@ export default function ProfileComparison({ handle, myAvatar, journal, unloggedS
         </button>)}
       </div>
     </div>}
-    {peer && activeReactions.includes('useful') && onPlanIdea && (
+    {peerHighlights.length > 0 && activeReactions.includes('useful') && onPlanIdea && (
       <div className="profile-plan-prompt">
-        <button type="button" className="text-button" onClick={() => onPlanIdea(peerIdea, peer.username)}>
+        <button type="button" className="text-button" onClick={() => onPlanIdea(peerHighlights[0].text, peer.username)}>
           Save an idea to try ↗
         </button>
       </div>

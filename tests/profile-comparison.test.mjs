@@ -42,6 +42,19 @@ test('streaks count actual adjacent days across month and DST boundaries', () =>
   assert.equal(longestDayStreak([]), 0);
 });
 
+test('activity comparisons count explicit actions and skip scenery, stale posts, and uncompleted findings', () => {
+  const observedPosts = [
+    { finding: { signal: 'supportive', observation: 'Took a hike in a park.' } },
+    { finding: { signal: 'supportive', observation: 'Shared a photo of a park trail.' } },
+    { finding: { signal: 'supportive', observation: 'Palm trees frame the entrance.' } },
+    { finding: { signal: 'supportive', activity: 'repair', observation: 'Made a torn jacket wearable again.' } },
+    { finding: { signal: 'supportive', activity: 'walking' }, stale: true },
+    { finding: { signal: 'notAnalyzed', activity: 'walking' } },
+    { finding: { signal: 'supportive', activity: 'none', observation: 'Went for a walk.' } },
+  ].map((post, i) => ({ ...post, id: `instagram:${i}`, username: 'example' }));
+  assert.deepEqual(getProfileComparisons({ observedPosts })[0].activities, { walking: 1, repair: 1 });
+});
+
 test('profile reactions toggle independently and are removed with their profile', () => {
   const base = { ...blankJournal(), observations: [scannedProfile('Reader', []), scannedProfile('another', [])] };
   const toggle = (journal, reaction, username = '@Reader') => editJournal(journal, { type: 'toggleProfileReaction', username, reaction });

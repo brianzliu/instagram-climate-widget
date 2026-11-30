@@ -1,5 +1,6 @@
 import { CATEGORIES, classifyCaption, dateKey } from './domain.js';
 import { journalObservations, observationDate } from './journal-observations.js';
+import { postActivity } from './post-activities.js';
 
 export const PROFILE_SIGNALS = [
   { id: 'supportive', label: 'Positive findings' },
@@ -37,6 +38,7 @@ export function getProfileComparisons(journal, range) {
       username: handle,
       analyzed: 0,
       signals: Object.fromEntries(PROFILE_SIGNALS.map(({ id }) => [id, 0])),
+      activities: {},
       dates: new Set(),
     });
     return profiles.get(handle);
@@ -54,6 +56,8 @@ export function getProfileComparisons(journal, range) {
     if (range && (!post.date || post.date < range.start || post.date >= range.end)) continue;
     row.analyzed++;
     row.signals[signal]++;
+    const activity = postActivity(post.finding);
+    if (activity) row.activities[activity] = (row.activities[activity] || 0) + 1;
     if (signal === 'supportive' && post.date) row.dates.add(post.date);
   }
 
