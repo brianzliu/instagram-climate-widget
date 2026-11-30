@@ -150,6 +150,15 @@ test('partial scans mark completed posts and explain why other checkmarks are mi
   await expect(page.locator('touch-grass-scanned')).toHaveCount(1);
   await expect(page.locator('a[href="/p/post0/"] touch-grass-scanned')).toBeVisible();
   await expect(widget.getByText(/model findings|caption|collection notes|positive action spotted/i)).toHaveCount(0);
+  const badgeHelp = widget.getByText('Missing checkmarks', { exact: true });
+  await badgeHelp.click();
+  await expect(widget.getByRole('link', { name: 'Post 2', exact: true })).toHaveAttribute('href', 'https://www.instagram.com/p/post1/');
+  await expect(widget.getByText('The scan did not finish for this post.', { exact: false })).toHaveCount(9);
+  await badgeHelp.click();
+  await page.locator('a[href="/p/post0/"] img').evaluate(image => { image.alt = 'New cover description'; });
+  await expect(page.locator('touch-grass-scanned')).toHaveCount(0);
+  await badgeHelp.click();
+  await expect(widget.getByText('The current grid cover or its description differs from the saved scan.', { exact: false })).toBeVisible();
 });
 
 test('collector reads full caption and advances a carousel without reading comments', async ({ page }) => {

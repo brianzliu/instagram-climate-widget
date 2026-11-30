@@ -177,18 +177,43 @@ function backToScanOptions(event) {
   if (event.detail === 0) shadow.getElementById('analyze')?.focus();
 }
 
-function updateMarkers() {
+function savedGridFindings() {
   const saved = new Map(historical);
   for (const [i, post] of (result?.posts || []).entries()) {
     saved.set(post.url, { post, finding: result.analysis.posts.find(finding => finding.index === i + 1) });
   }
+  return saved;
+}
+
+function missingBadgeReason(tile, record) {
+  if (changedPosts.has(tile.url) || record?.post.stale) return 'Post changed since its last scan.';
+  if (!record) return 'No saved scan for this post.';
+  if (!record.finding || record.finding.signal === 'notAnalyzed') return 'The scan did not finish for this post.';
+  if (!record.post.gridRevision) return 'This scan has no saved grid cover.';
+  if (!matchesGridRevision(record.post.gridRevision, tile)) return 'The current grid cover or its description differs from the saved scan.';
+  return '';
+}
+
+function missingBadges() {
+  const saved = savedGridFindings();
+  return gridPosts(document, Infinity).flatMap((tile, index) => {
+    const reason = missingBadgeReason(tile, saved.get(tile.url));
+    return reason ? [{ tile, number: index + 1, reason }] : [];
+  });
+}
+
+function updateMarkers() {
+  const saved = savedGridFindings();
   const active = new Set();
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let newCount = 0;
+  let hasMissingBadge = false;
   if (profile) for (const tile of gridPosts(document, Infinity)) {
     const record = saved.get(tile.url);
-    if (changedPosts.has(tile.url) || !record?.finding || record.finding.signal === 'notAnalyzed'
-      || record.post.stale || !matchesGridRevision(record.post.gridRevision, tile)) continue;
+    if (missingBadgeReason(tile, record)) {
+      hasMissingBadge = true;
+      continue;
+    }
     active.add(tile.link);
     const label = `Last scan: ${observationText(record.finding)}`;
     const catId = inferPostCategory(record.finding, record.post);
@@ -260,6 +285,8 @@ function updateMarkers() {
       }
     }
   }
+  const badgeDisclosure = shadow?.getElementById('scan-badge-details');
+  if (badgeDisclosure) badgeDisclosure.hidden = !hasMissingBadge;
   for (const [link, { element, originalPosition }] of markers) {
     if (active.has(link)) continue;
     element.remove();
@@ -714,6 +741,9 @@ function showResults(data) {
     ? renderReactionBar({ username: currentUsername, journal: personalJournal, escape })
     : '';
   const missing = postFindings.filter(finding => finding.signal === 'notAnalyzed').length;
+  const badgeDetails = !highlight
+    ? `<details class="scan-badge-details" id="scan-badge-details"${missingBadges().length ? '' : ' hidden'}><summary>Missing checkmarks</summary><ol></ol></details>`
+    : '';
   const item = highlight ? 'Highlight' : 'post';
   const journalUrl = api.runtime.getURL?.('index.html#journal') || '#journal';
   const footer = `<div class="result-actions">
@@ -724,10 +754,20 @@ function showResults(data) {
   </div>`;
   shell(`${sharedThemesLabel}${batchLogCta}${themeChips}${actions ? `<div class="action-scroll">${actions}</div>` : '<p class="empty-result">No climate actions spotted.</p>'}${reactionBar}
     ${missing ? `<p role="status">${missing} ${item}${missing === 1 ? '' : 's'} couldn't be checked. Tap ↻ to retry.</p>` : ''}
+    ${badgeDetails}
     ${shareCandidates.length ? '<button class="secondary" id="review-share">Share photos</button>' : ''}
     <button class="secondary highlight-scan" id="back-to-scan">Back</button>`, footer);
 
   bindJournalButton();
+  const badgeDisclosure = shadow.getElementById('scan-badge-details');
+  badgeDisclosure?.addEventListener('toggle', () => {
+    if (!badgeDisclosure.open) return;
+    const badges = missingBadges();
+    badgeDisclosure.querySelector('ol').innerHTML = badges.length
+      ? badges.map(({ tile, number, reason }) =>
+        `<li><a href="${escape(tile.url)}">Post ${number}</a> · ${escape(reason)}</li>`).join('')
+      : '<li>All visible posts have badges.</li>';
+  });
   shadow.getElementById('review-all-log')?.addEventListener('click', () => reviewBatchLog(data, unloggedOwnItems));
   shadow.getElementById('save')?.addEventListener('click', async event => {
     const button = event.currentTarget;
