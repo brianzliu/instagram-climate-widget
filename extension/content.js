@@ -683,11 +683,9 @@ function showResults(data) {
     ? `<button class="primary batch-log-cta" id="review-all-log" type="button">Review &amp; log (${unloggedOwnItems.length})</button>`
     : '';
   const sharedThemes = !isOwnProfile ? sharedThemesForScan(data, personalJournal) : [];
-  const contextBar = isOwnProfile
-    ? '<div class="context-bar"><span class="shared-themes-pill">Your profile</span></div>'
-    : sharedThemes.length
-      ? `<div class="context-bar"><span class="shared-themes-pill">Shared themes: ${escape(sharedThemes.join(' · '))}</span></div>`
-      : '';
+  const sharedThemesLabel = sharedThemes.length
+    ? `<p class="shared-themes-label">Shared themes: ${escape(sharedThemes.join(' · '))}</p>`
+    : '';
   const themeChips = categoryCounts.length >= 2
     ? `<div class="theme-chips" role="group" aria-label="Filter by theme">
       <button type="button" class="theme-chip" data-theme="" aria-pressed="${!selectedTheme}">All</button>
@@ -706,7 +704,7 @@ function showResults(data) {
       ? `<a class="saved-state" id="journal" href="${escape(journalUrl)}"><span aria-hidden="true">✓ </span>Saved to journal <span aria-hidden="true">↗</span></a>`
       : '<button class="text-link" id="save">Retry saving to journal</button>'}
   </div>`;
-  shell(`${contextBar}${batchLogCta}${themeChips}${actions ? `<div class="action-scroll">${actions}</div>` : '<p class="empty-result">No climate actions spotted.</p>'}${reactionBar}
+  shell(`${sharedThemesLabel}${batchLogCta}${themeChips}${actions ? `<div class="action-scroll">${actions}</div>` : '<p class="empty-result">No climate actions spotted.</p>'}${reactionBar}
     ${missing ? `<p role="status">${missing} ${item}${missing === 1 ? '' : 's'} couldn't be checked. Tap ↻ to retry.</p>` : ''}
     ${shareCandidates.length ? '<button class="secondary" id="review-share">Share photos</button>' : ''}
     <button class="secondary highlight-scan" id="back-to-scan">Back</button>`, footer);
@@ -735,10 +733,12 @@ function showResults(data) {
   }
   for (const chip of shadow.querySelectorAll('.theme-chip')) {
     chip.addEventListener('click', () => {
+      const keepFocus = shadow.activeElement === chip;
       const nextTheme = chip.dataset.theme || null;
       selectedTheme = selectedTheme === nextTheme ? null : nextTheme;
       updateMarkers();
       showResults(data);
+      if (keepFocus) [...shadow.querySelectorAll('.theme-chip')].find(button => button.dataset.theme === chip.dataset.theme)?.focus();
     });
   }
   for (const btn of shadow.querySelectorAll('.widget-reaction-btn')) {

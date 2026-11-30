@@ -631,6 +631,7 @@ test('own-profile widget offers Review & log batch flow to add scanned posts to 
 
   const widget = page.locator('evergreen-profile-widget');
   await expect(widget.getByRole('button', { name: 'Review & log (2)' })).toBeVisible();
+  await expect(widget.getByText('Your profile', { exact: true })).toHaveCount(0);
   await widget.getByRole('button', { name: 'Review & log (2)' }).click();
   await widget.locator('#batch-use-today').check();
   await widget.getByRole('button', { name: 'Add 2 to journal' }).click();
