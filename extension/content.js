@@ -30,6 +30,7 @@ let sharedProfile, shareEnabled, shareCandidates = [], scanContext = 0;
 let personalJournal = null, ownHandle = '', selectedTheme = null, activeLogPostId = null;
 const loggedPostIds = new Set();
 const markers = new Map();
+let markerLayer, markerFrame;
 const changedPosts = new Set();
 let historical = new Map();
 let hoverOpened = false, hoverTimer, hoverPhoto, avatarEvents, cancelWait = null;
@@ -71,7 +72,10 @@ function shell(body, footer = '', { showBack = false } = {}) {
     render();
     if (event.detail === 0) shadow.getElementById('collapse')?.focus();
   });
-  queueMicrotask(positionWidget);
+  queueMicrotask(() => {
+    positionWidget();
+    scheduleMarkerLayout();
+  });
 }
 
 function keepWidgetOpen() {
@@ -215,6 +219,27 @@ function showBadgeDetails(disclosure, highlight) {
   disclosure.querySelector('ul').innerHTML = details.join('');
 }
 
+function scheduleMarkerLayout() {
+  if (markerFrame || !markers.size) return;
+  markerFrame = requestAnimationFrame(() => {
+    markerFrame = null;
+    const width = document.documentElement.clientWidth;
+    const height = document.documentElement.clientHeight;
+    for (const [link, { element, image }] of markers) {
+      const rect = image.getBoundingClientRect();
+      const left = rect.right - 32;
+      const top = rect.top + 8;
+      // The tile must occupy the marker point, even when Instagram layers a control over it.
+      const fits = image.isConnected && rect.width >= 40 && rect.height >= 40
+        && left >= 0 && top >= 0 && left + 24 <= width && top + 24 <= height;
+      const onTile = fits && document.elementsFromPoint(left + 12, top + 12).some(node => link.contains(node));
+      element.style.display = onTile ? 'block' : 'none';
+      element.style.left = `${left}px`;
+      element.style.top = `${top}px`;
+    }
+  });
+}
+
 function updateMarkers() {
   const saved = savedGridFindings();
   const active = new Set();
@@ -243,11 +268,10 @@ function updateMarkers() {
     const isNew = !marker;
     if (isNew) {
       const element = document.createElement('touch-grass-scanned');
-      element.style.cssText = 'position:absolute;top:8px;right:8px;z-index:1;cursor:pointer;';
+      element.style.cssText = 'all:initial;position:absolute;display:none;cursor:pointer;pointer-events:auto;';
       element.setAttribute('tabindex', '0');
-      const originalPosition = tile.link.style.position;
-      if (getComputedStyle(tile.link).position === 'static') tile.link.style.position = 'relative';
-      marker = { element, originalPosition, record, postId };
+      element.dataset.postUrl = tile.url;
+      marker = { element, image: tile.image, record, postId };
       element.addEventListener('click', event => {
         event.preventDefault();
         event.stopPropagation();
@@ -270,6 +294,7 @@ function updateMarkers() {
       });
       markers.set(tile.link, marker);
     }
+    marker.image = tile.image;
     marker.record = record;
     marker.postId = postId;
     marker.element.dataset.signal = signal;
@@ -283,8 +308,13 @@ function updateMarkers() {
     if (marker.element.getAttribute('aria-label') !== label) marker.element.setAttribute('aria-label', label);
     if (marker.element.title !== label) marker.element.title = label;
     if (!marker.element.hasAttribute('role')) marker.element.setAttribute('role', 'img');
-    if (marker.element.parentNode !== tile.link) {
-      tile.link.append(marker.element);
+    if (!markerLayer?.isConnected) {
+      markerLayer ||= document.createElement('touch-grass-marker-layer');
+      markerLayer.style.cssText = 'all:initial;display:block;position:fixed;inset:0;pointer-events:none;z-index:2147482998;';
+      document.documentElement.append(markerLayer);
+    }
+    if (marker.element.parentNode !== markerLayer) {
+      markerLayer.append(marker.element);
       if (isNew && !reducedMotion && marker.element.animate) {
         marker.element.animate(
           [{ opacity: 0, transform: 'scale(0.65)' }, { opacity: 1, transform: 'scale(1)' }],
@@ -294,12 +324,13 @@ function updateMarkers() {
       }
     }
   }
-  for (const [link, { element, originalPosition }] of markers) {
+  for (const [link, { element }] of markers) {
     if (active.has(link)) continue;
     element.remove();
-    link.style.position = originalPosition;
     markers.delete(link);
   }
+  if (!markers.size) markerLayer?.remove();
+  scheduleMarkerLayout();
 }
 
 function showProgress(label, completed, total = 10, indeterminate = false) {
@@ -1146,9 +1177,13 @@ const observer = new MutationObserver(mutations => {
   if (!mutations.every(m => isInternalWidgetNode(m.target))) scheduleMount();
 });
 observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: ['src', 'srcset', 'sizes', 'alt', 'aria-label', 'href'] });
-window.addEventListener('scroll', positionWidget, { passive: true });
+window.addEventListener('scroll', () => {
+  positionWidget();
+  scheduleMarkerLayout();
+}, { capture: true, passive: true });
 window.addEventListener('resize', () => {
   positionWidget();
+  scheduleMarkerLayout();
   if (profile) scheduleMount();
 });
 // The browser can change currentSrc without a DOM mutation when a picture reflows.

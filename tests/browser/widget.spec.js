@@ -14,7 +14,7 @@ test('grid badges refresh when a responsive cover changes without an attribute u
   const preview = `${cdn}/large/1234_5678_n.jpg`;
   const narrow = `${cdn}/small/1234_5678_n.avif`;
   const different = `${cdn}/large/8765_4321_n.jpg`;
-  const grid = `<a href="https://www.instagram.com/p/rightmost/?source=grid"><picture>
+  const grid = `<a href="https://www.instagram.com/p/rightmost/?source=grid" style="display:contents"><picture>
     <source media="(max-width: 950px)" srcset="${narrow}">
     <img src="${different}" alt="Coastal trail" width="240" height="240">
   </picture></a>`;
@@ -36,12 +36,18 @@ test('grid badges refresh when a responsive cover changes without an attribute u
   }, gridRevision({ preview, alt: 'Coastal trail', edited: false }));
   await page.addScriptTag({ content: await readFile('dist/chromium/content.js', 'utf8') });
   const tile = page.locator('a[href*="/p/rightmost/"]');
-  const marker = tile.locator('touch-grass-scanned');
+  const marker = page.locator('touch-grass-scanned[data-post-url$="/p/rightmost/"]');
   await expect(tile.locator('img')).toHaveJSProperty('currentSrc', different);
   await expect(marker).toHaveCount(0);
   await page.setViewportSize({ width: 940, height: 900 });
   await expect(tile.locator('img')).toHaveJSProperty('currentSrc', narrow);
   await expect(marker).toHaveAttribute('data-signal', 'supportive');
+  await tile.locator('img').scrollIntoViewIfNeeded();
+  await expect(marker).toBeVisible();
+  const photoBox = await tile.locator('img').boundingBox();
+  const markerBox = await marker.boundingBox();
+  expect(markerBox.y - photoBox.y).toBeCloseTo(8);
+  expect(photoBox.x + photoBox.width - markerBox.x - markerBox.width).toBeCloseTo(8);
   await tile.locator('img').evaluate(image => { image.alt = 'Edited caption'; });
   await expect(marker).toHaveCount(0);
 });
@@ -102,9 +108,9 @@ test('profile widget scans and saves posts, showing only dated actions', async (
   await expect(widget.getByText('Green checkmark.', { exact: false })).toHaveCount(9);
   await checkmarkStatus.click();
   await expect(page.locator('touch-grass-scanned').first()).toHaveAttribute('title', /^Last scan: /);
-  const secondTile = page.locator('a[href="/p/post1/"]');
-  await secondTile.evaluate(tile => tile.querySelector('touch-grass-scanned').remove());
-  await expect(secondTile.locator('touch-grass-scanned')).toHaveCount(1);
+  const secondMarker = page.locator('touch-grass-scanned[data-post-url$="/p/post1/"]');
+  await secondMarker.evaluate(element => element.remove());
+  await expect(secondMarker).toHaveCount(1);
   await page.evaluate(() => { document.querySelector('a[href="/p/post0/"] img').alt = 'Updated caption'; window.edited = true; });
   await expect(page.locator('touch-grass-scanned')).toHaveCount(9);
   await widget.getByRole('button', { name: 'Scan for changes' }).click();
@@ -153,7 +159,7 @@ test('partial scans mark completed posts and explain why other checkmarks are mi
   await expect(widget.locator('.action-list li')).toContainText('A plant-based meal is described.');
   await expect(widget.getByRole('status')).toHaveText("9 posts couldn't be checked. Tap ↻ to retry.");
   await expect(page.locator('touch-grass-scanned')).toHaveCount(1);
-  await expect(page.locator('a[href="/p/post0/"] touch-grass-scanned')).toBeVisible();
+  await expect(page.locator('touch-grass-scanned[data-post-url$="/p/post0/"]')).toBeVisible();
   await expect(widget.getByText(/model findings|caption|collection notes|positive action spotted/i)).toHaveCount(0);
   const badgeHelp = widget.getByText('Checkmark status', { exact: true });
   await badgeHelp.click();
@@ -614,10 +620,11 @@ test('interactive grid badges, theme filter chips, shared themes, and post spotl
   await widget.getByRole('button', { name: 'Transport' }).click();
   await expect(widget.locator('.action-list li')).toHaveCount(1);
   await expect(widget.locator('.action-list li')).toContainText('Biked to campus.');
-  await expect(page.locator('a[href="/p/post0/"] touch-grass-scanned')).toHaveAttribute('data-highlighted', 'true');
+  const transportBadge = page.locator('touch-grass-scanned[data-post-url$="/p/post0/"]');
+  await expect(transportBadge).toHaveAttribute('data-highlighted', 'true');
 
   // Click grid badge -> opens interactive popover with observation, evidence, Save idea, and Review & log
-  await page.locator('a[href="/p/post0/"] touch-grass-scanned').click();
+  await transportBadge.click();
   const popover = page.locator('touch-grass-popover');
   await expect(popover.getByText('Biked to campus.')).toBeVisible();
   await popover.getByRole('button', { name: /Save idea/ }).click();

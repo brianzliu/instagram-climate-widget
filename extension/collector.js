@@ -150,7 +150,7 @@ export function gridPosts(doc, limit = 10) {
     const img = link.querySelector('img');
     if (!match || !img || seen.has(match[2])) continue;
     seen.add(match[2]);
-    posts.push({ url: `https://www.instagram.com/${match[1]}/${match[2]}/`, preview: img.currentSrc || img.src, alt: img.alt, edited: !!link.querySelector('[aria-label="Edited"]'), link });
+    posts.push({ url: `https://www.instagram.com/${match[1]}/${match[2]}/`, preview: img.currentSrc || img.src, alt: img.alt, edited: !!link.querySelector('[aria-label="Edited"]'), link, image: img });
     if (posts.length === limit) break;
   }
   return posts;
