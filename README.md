@@ -22,8 +22,8 @@ Version 0.5 retains the original Firefox add-on ID and storage keys. Reload the 
 ## Scan, review, recap
 
 1. Open an Instagram profile. Click **Scan posts** beside the profile photo. Touch Grass checks up to 10 accessible grid posts, including pins, with a limit of five photos per post and 50 per scan. The scan sends new or edited posts' compressed photos and captions to OpenRouter. Carousel collection advances the post slides and selects the largest allowed Instagram image URL from each photo’s srcset when available. Restricted posts, unloaded slides, or changed carousel controls can leave fewer than five photos available. Images are compressed before analysis; videos contribute covers only.
-2. Look for checkmarks on scanned tiles. A visible grid change clears the checkmark. Opening a previously scanned post can also reveal an edited caption. **Scan for changes** compares the readable caption and media identifiers before reusing the old finding. Unchanged posts with a readable revision can skip image downloads and inference.
-3. The widget lists actions by post date. Click **Saved to journal** to open **Instagram observations**. Observations are grouped by Instagram profile, with captions and evidence alongside each summary. A new scan saves the visible profile photo when Instagram makes it available. Older scans show initials until you scan again. Observations stay separate from your personal actions and recap.
+2. Look for checkmarks on scanned tiles. A visible grid change clears the checkmark. Opening a previously scanned post can also reveal an edited caption. **Scan for changes** compares the readable caption and media identifiers before reusing the old finding. Unchanged posts can reuse their finding and fetch any missing photo previews.
+3. The widget lists actions by post date. Click **Saved to journal** to open **Instagram observations**. Click the thumbnail on a journal or Community card to see previews of the photos collected for that post. The extension keeps compressed previews in a limited local cache and prioritizes newer scans. Rescan older posts to add previews when Instagram supplies the photos. Observations stay separate from your personal actions and recap.
 4. Open **Climate Wrapped** and choose **Day**, **Week**, or **Month**. Each selection opens the most recently completed period in your local time. Weeks start Monday. A recap appears after the period closes if it contains at least one logged action. Select an active day to explore what you logged, or save the recap as an image. Recaps count recorded actions, with no emissions estimate.
 
 Use `npm run dev` for the web app on `http://127.0.0.1:5173`. The browser version opens a clearly labelled fictional demo. Use **Start my journal** for an empty personal journal. The extension and the website have separate private storage. To bring actions from the extension to the website, export your personal journal JSON in **Settings & data** and use **Import personal actions** on the site. Import restores actions, including actions you confirmed from Instagram. Scan evidence remains in the original journal.
@@ -46,9 +46,9 @@ For a private nudge, open **Journal → Changes to try**, choose one thing you c
 
 ## Compare scanned Instagram profiles
 
-Open **My Instagram profile** at the bottom of the sidebar and enter your handle. This is a local preference and requires no sign-in or account verification. Scan your own profile and other profiles with the extension, then choose a person in **Community** to compare finding counts and observed streaks. The reactions you add are private to your journal. Use the extension dashboard to compare its scans.
+Open **My Instagram profile** at the bottom of the sidebar and enter your handle. This is a local preference and requires no sign-in or account verification. Scan your profile and up to two peers, then select the peers in **Community** under **Compare profiles**. The table counts how many scanned posts mention or depict each activity. The reactions you add are private to your journal. Use the extension dashboard to compare its scans.
 
-Overview shows the longest run of consecutive days with a journal action in the selected period. Scanned profiles show consecutive publication dates with positive findings. Dates that could not be read are left out of streaks.
+Overview shows the longest run of consecutive days with a journal action in the selected period.
 
 ## Host the optional photo-sharing service
 

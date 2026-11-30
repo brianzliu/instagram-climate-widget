@@ -57,12 +57,14 @@ test('real Chromium extension stores and displays a profile photo under a restri
           const url = document.querySelector('header img').currentSrc;
           const { avatar, error } = await chrome.runtime.sendMessage({ type: 'CAPTURE_PROFILE_AVATAR', url });
           if (!avatar) return { error: error || 'No avatar captured.' };
+          const { images } = await chrome.runtime.sendMessage({ type: 'FETCH_AND_COMPRESS_IMAGES', items: [{ url, previewOnly: true }] });
+          if (!images?.[0]?.preview || images[0].dataUrl) return { error: 'Expected a local preview only.' };
           return chrome.runtime.sendMessage({
             type: 'SAVE_PROFILE',
             profile: {
               username: 'fixture', avatar,
-              posts: [{ url: 'https://www.instagram.com/p/fixture/', caption: 'I took the bus.' }],
-              analysis: { posts: [{ index: 1, observation: 'Took the bus.' }] },
+              posts: [{ url: 'https://www.instagram.com/p/fixture/', caption: 'I took the bus.', photoPreviews: [images[0].preview] }],
+              analysis: { posts: [{ index: 1, signal: 'supportive', observation: 'Took the bus.' }] },
             },
           });
         },
@@ -75,6 +77,10 @@ test('real Chromium extension stores and displays a profile photo under a restri
     await expect(page.getByRole('heading', { name: '@fixture' })).toBeVisible();
     await expect(avatar).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
     await expect.poll(() => avatar.evaluate(image => image.naturalWidth)).toBe(128);
+    await page.getByRole('button', { name: 'View post photos (1)' }).click();
+    const gallery = page.getByRole('dialog', { name: 'Post photos' });
+    await expect(gallery.getByRole('img', { name: 'Scanned post photo 1' })).toHaveJSProperty('naturalWidth', 192);
+    await gallery.getByRole('button', { name: 'Close photo gallery' }).click();
 
     // FETCH_PROFILE_AVATAR parses the avatar from an open or fetched profile, backfills existing observations, and updates the bottom-left sidebar.
     await page.evaluate(async () => {

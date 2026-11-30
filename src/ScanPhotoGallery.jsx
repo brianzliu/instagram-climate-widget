@@ -26,13 +26,13 @@ export default function ScanPhotoGallery({ post }) {
       <div className="scan-gallery-panel">
         <header>
           <h3 id={id}>Post photos</h3>
-          <form method="dialog"><button className="icon-button" aria-label="Close photo gallery" autoFocus><X size={20} /></button></form>
+          <form method="dialog"><button className="icon-button" aria-label="Close photo gallery" autoFocus><X size={20} aria-hidden="true" /></button></form>
         </header>
         <img className="scan-gallery-photo" src={photos[activeIndex]} alt={`Scanned post photo ${activeIndex + 1}`} loading="lazy" />
         {photos.length > 1 && <div className="scan-gallery-nav">
-          <button className="icon-button" type="button" aria-label="Previous photo" disabled={activeIndex === 0} onClick={() => setIndex(activeIndex - 1)}><ChevronLeft size={20} /></button>
+          <button className="icon-button" type="button" aria-label="Previous photo" disabled={activeIndex === 0} onClick={() => setIndex(activeIndex - 1)}><ChevronLeft size={20} aria-hidden="true" /></button>
           <span aria-live="polite">{activeIndex + 1} of {photos.length}</span>
-          <button className="icon-button" type="button" aria-label="Next photo" disabled={activeIndex === photos.length - 1} onClick={() => setIndex(activeIndex + 1)}><ChevronRight size={20} /></button>
+          <button className="icon-button" type="button" aria-label="Next photo" disabled={activeIndex === photos.length - 1} onClick={() => setIndex(activeIndex + 1)}><ChevronRight size={20} aria-hidden="true" /></button>
         </div>}
       </div>
     </dialog>

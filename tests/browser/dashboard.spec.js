@@ -65,7 +65,7 @@ test('Instagram observations use published dates, keep unknown dates visible, an
   const preview = olderEntry.getByRole('button', { name: 'View post photos (2)' });
   await preview.click();
   const gallery = page.getByRole('dialog', { name: 'Post photos' });
-  await expect(gallery.getByRole('img')).toHaveJSProperty('naturalWidth', 64);
+  await expect(gallery.getByRole('img', { name: 'Scanned post photo 1' })).toHaveJSProperty('naturalWidth', 64);
   await gallery.getByRole('button', { name: 'Next photo' }).click();
   await expect(gallery.getByText('2 of 2')).toBeVisible();
   await page.keyboard.press('Escape');
