@@ -50,12 +50,16 @@ const badgePopover = createBadgePopoverController({
 });
 const postSpotlight = createPostSpotlightController({ api, message, styles, grassLogo });
 
-function shell(body, footer = '') {
+function shell(body, footer = '', { showBack = false } = {}) {
   const preview = collapsed ? actionList(sharedActions().slice(0, 3)) : '';
+  const back = showBack
+    ? '<button class="header-back" id="back-to-scan" type="button" aria-label="Back" title="Back to scan options">←</button>'
+    : '';
   const panel = collapsed
     ? `<button class="collapsed" id="expand" aria-label="Open Touch Grass"${preview ? ' aria-describedby="shared-tooltip"' : ''}><img class="grass-logo" src="${grassLogo}" alt="">Touch Grass</button>${preview ? `<div id="shared-tooltip" class="profile-tooltip" role="tooltip">${preview}</div>` : ''}`
-    : `<div class="widget"><div class="widget-header"><img class="grass-logo" src="${grassLogo}" alt=""><span class="wordmark">Touch Grass</span><button class="close" id="collapse" aria-label="Collapse climate widget">×</button></div><div class="body">${body}</div>${footer}</div>`;
+    : `<div class="widget"><div class="widget-header">${back}<img class="grass-logo" src="${grassLogo}" alt=""><span class="wordmark">Touch Grass</span><button class="close" id="collapse" aria-label="Collapse climate widget">×</button></div><div class="body">${body}</div>${footer}</div>`;
   shadow.innerHTML = `<style>${styles}</style>${panel}`;
+  shadow.getElementById('back-to-scan')?.addEventListener('click', backToScanOptions);
   shadow.getElementById('collapse')?.addEventListener('click', event => {
     keepWidgetOpen();
     collapsed = true;
@@ -324,10 +328,9 @@ function showError(error, highlight = false) {
   const raw = String(error?.message || error || 'Something went wrong.');
   const needsSettings = /OPENROUTER_API_KEY|npm run api|backend/i.test(raw);
   const text = /OPENROUTER_API_KEY/i.test(raw) ? "AI scanning isn't set up yet. Open Settings to connect." : raw;
-  shell(`<p class="error" role="alert">${escape(text)}</p><button class="primary" id="retry">Try again</button>${needsSettings ? '<button class="secondary highlight-scan" id="open-settings" type="button">Open settings <span aria-hidden="true">↗</span></button>' : ''}<button class="text-link highlight-scan" id="back-to-scan">Back</button>`, JOURNAL_FOOTER);
+  shell(`<p class="error" role="alert">${escape(text)}</p><button class="primary" id="retry">Try again</button>${needsSettings ? '<button class="secondary highlight-scan" id="open-settings" type="button">Open settings <span aria-hidden="true">↗</span></button>' : ''}`, JOURNAL_FOOTER, { showBack: true });
   shadow.getElementById('retry')?.addEventListener('click', () => analyze(highlight));
   shadow.getElementById('open-settings')?.addEventListener('click', () => message({ type: 'OPEN_JOURNAL', view: 'settings' }).catch(showError));
-  shadow.getElementById('back-to-scan')?.addEventListener('click', backToScanOptions);
   bindJournalButton();
 }
 
@@ -755,8 +758,7 @@ function showResults(data) {
   shell(`${sharedThemesLabel}${batchLogCta}${themeChips}${actions ? `<div class="action-scroll">${actions}</div>` : '<p class="empty-result">No climate actions spotted.</p>'}${reactionBar}
     ${missing ? `<p role="status">${missing} ${item}${missing === 1 ? '' : 's'} couldn't be checked. Tap ↻ to retry.</p>` : ''}
     ${badgeDetails}
-    ${shareCandidates.length ? '<button class="secondary" id="review-share">Share photos</button>' : ''}
-    <button class="secondary highlight-scan" id="back-to-scan">Back</button>`, footer);
+    ${shareCandidates.length ? '<button class="secondary" id="review-share">Share photos</button>' : ''}`, footer, { showBack: true });
 
   bindJournalButton();
   const badgeDisclosure = shadow.getElementById('scan-badge-details');
@@ -871,7 +873,6 @@ function showResults(data) {
   shadow.getElementById('again')?.addEventListener('click', () => analyze(highlight, {
     includeStories: Boolean(data.posts?.some(post => post.sourceType === 'story')),
   }));
-  shadow.getElementById('back-to-scan')?.addEventListener('click', backToScanOptions);
   shadow.getElementById('review-share')?.addEventListener('click', reviewShare);
 }
 

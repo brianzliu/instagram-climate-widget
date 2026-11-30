@@ -8,6 +8,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .widget-header { display: flex; align-items: center; gap: 7px; padding: 8px 14px; }
 .grass-logo { display: block; width: 20px; height: 20px; object-fit: contain; flex-shrink: 0; }
 .wordmark { font-size: 14px; font-weight: 650; }
+.header-back { display: grid; flex: 0 0 24px; place-items: center; height: 28px; padding: 0; border-radius: 5px; color: #4c683c; font-size: 18px; line-height: 1; }
+.header-back:hover { background: #e8efdc; }
 .close { margin-left: auto; width: 28px; height: 28px; padding: 0; color: #647856; font-size: 20px; line-height: 1; border-radius: 4px; }
 .close:hover { color: #294b35; }
 .body { padding: 2px 14px 12px; }

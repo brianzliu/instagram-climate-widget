@@ -117,7 +117,7 @@ test('profile widget scans and saves posts, showing only dated actions', async (
     .toEqual(Array(10).fill(ANALYSIS_POLICY_VERSION));
   await expect(widget.getByRole('link', { name: 'Saved to journal' })).toBeVisible();
   await page.screenshot({path:'test-results/profile-widget.png',fullPage:true});
-  const backToScan = widget.getByRole('button', { name: 'Back', exact: true });
+  const backToScan = widget.locator('.widget-header').getByRole('button', { name: 'Back', exact: true });
   await backToScan.press('Enter');
   await expect(widget.getByRole('button', { name: 'Scan posts', exact: true })).toBeFocused();
   await expect(widget.getByRole('button', { name: 'Scan highlights', exact: true })).toBeVisible();
