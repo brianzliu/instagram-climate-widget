@@ -1097,16 +1097,28 @@ const isInternalWidgetNode = target => {
     el && (
       el === host
       || host?.contains(el)
-      || el.closest?.('evergreen-profile-widget, evergreen-post-widget, touch-grass-popover')
+      || el.closest?.('evergreen-profile-widget, evergreen-post-widget, touch-grass-popover, touch-grass-scanned')
     ),
   );
 };
+function scheduleMount() {
+  if (pending) return;
+  pending = true;
+  setTimeout(() => { pending = false; mount(); }, 350);
+}
 const observer = new MutationObserver(mutations => {
-  if (pending || mutations.every(m => isInternalWidgetNode(m.target))) return;
-  pending = true; setTimeout(() => { pending = false; mount(); }, 350);
+  if (!mutations.every(m => isInternalWidgetNode(m.target))) scheduleMount();
 });
 observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: ['src', 'srcset', 'sizes', 'alt', 'aria-label'] });
-window.addEventListener('scroll', positionWidget, { passive: true }); window.addEventListener('resize', positionWidget);
+window.addEventListener('scroll', positionWidget, { passive: true });
+window.addEventListener('resize', () => {
+  positionWidget();
+  if (profile) scheduleMount();
+});
+// The browser can change currentSrc without a DOM mutation when a picture reflows.
+document.addEventListener('load', event => {
+  if (profile && event.target instanceof HTMLImageElement && event.target.closest('main a[href]')) scheduleMount();
+}, true);
 api.storage.onChanged?.addListener((changes, area) => {
   if (area !== 'local') return;
   let needsRender = false;

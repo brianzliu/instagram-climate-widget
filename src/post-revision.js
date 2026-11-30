@@ -5,11 +5,10 @@ export function mediaKey(src) {
 }
 
 function sameCdnFilename(savedPath, currentPreview) {
-  // Responsive Instagram covers can use different crop paths for the same file.
-  const file = typeof savedPath === 'string' && savedPath.split('/').at(-1);
-  return Boolean(file)
-    && /^\d+(?:_\d+)+_n\.(?:jpg|webp)$/.test(file)
-    && file === mediaKey(currentPreview).split('/').at(-1);
+  // Responsive Instagram covers can use different crop paths and encodings for the same media.
+  const mediaId = path => /(?:^|\/)(\d+(?:_\d+)+_n)\.(?:jpe?g|webp|avif|png)$/i.exec(path)?.[1];
+  const savedId = mediaId(savedPath);
+  return Boolean(savedId) && savedId === mediaId(mediaKey(currentPreview));
 }
 
 export function gridRevision({ preview, alt, edited }) {

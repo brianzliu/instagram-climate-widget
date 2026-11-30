@@ -71,6 +71,7 @@ test('grid revisions preserve checkmarks across Instagram thumbnail crops', () =
   const saved = gridRevision(cover);
   const resized = { ...cover, preview: 'https://b.cdninstagram.com/s320x320/1234_5678_n.jpg?token=new' };
   assert.equal(matchesGridRevision(saved, resized), true);
+  assert.equal(matchesGridRevision(saved, { ...resized, preview: resized.preview.replace('.jpg', '.avif') }), true);
   assert.equal(matchesGridRevision(saved, { ...resized, alt: 'Updated caption' }), false);
   assert.equal(matchesGridRevision(saved, { ...resized, edited: true }), false);
   assert.equal(matchesGridRevision(saved, { ...resized, preview: resized.preview.replace('1234', '5678') }), false);

@@ -9,6 +9,43 @@ const IMAGE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAw
 function analysis() { return { summary: 'The sample includes a caption describing a plant-based lunch.', categories: Object.fromEntries(['transport','food','circular'].map(c => [c,{ supportive:c==='food'?10:0,higherImpact:0,uncertain:0,explanation:'Based on supplied posts.' }])), posts:Array.from({length:10},(_,i)=>({index:i+1,observation:'A plant-based meal is described.',category:'food',signal:'supportive',evidence:'Caption says vegan lunch.',confidence:'medium'})),limitations:'Curated posts are not a verified footprint.' }; }
 const profileHTML = `<html><head><title>Fictional Instagram profile</title></head><body style="margin:0;font-family:Arial;background:#fff"><aside style="position:fixed;top:0;left:0;width:200px;height:100vh;border-right:1px solid #ddd;padding:25px;font-size:25px">Instagram</aside><main style="margin-left:240px;max-width:850px;padding:40px"><header style="display:flex;gap:50px;min-height:210px"><img alt="sample profile picture" src="${IMAGE}" style="width:145px;height:145px;border-radius:50%;background:#e2e4db"/><div><h2>sample</h2><p>10 posts · 280 followers · 312 following</p><b>A fictional profile for testing</b></div></header><section style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px">${Array.from({length:10},(_,i)=>`<a href="/p/post${i}/"><img alt="Vegan lunch" src="${IMAGE}" style="width:100%;height:200px;background:${i%2?'#d6ddc3':'#d9ccb3'}"/></a>`).join('')}</section></main></body></html>`;
 
+test('grid badges refresh when a responsive cover changes without an attribute update', async ({ page }) => {
+  const cdn = 'https://media.cdninstagram.com';
+  const preview = `${cdn}/large/1234_5678_n.jpg`;
+  const narrow = `${cdn}/small/1234_5678_n.avif`;
+  const different = `${cdn}/large/8765_4321_n.jpg`;
+  const grid = `<a href="/p/rightmost/"><picture>
+    <source media="(max-width: 950px)" srcset="${narrow}">
+    <img src="${different}" alt="Coastal trail" width="240" height="240">
+  </picture></a>`;
+  await page.route(`${cdn}/**`, route => route.fulfill({ contentType: 'image/png', body: Buffer.from(IMAGE.split(',')[1], 'base64') }));
+  await page.route('https://www.instagram.com/**', route => route.fulfill({
+    contentType: 'text/html', body: profileHTML.replace('</section>', `${grid}</section>`),
+  }));
+  await page.goto('https://www.instagram.com/sample/');
+  await page.evaluate(revision => {
+    window.chrome = {
+      runtime: { sendMessage: async () => ({}) },
+      storage: { local: { get: async () => ({
+        'evergreen:personal:v1': { observedPosts: [{
+          username: 'sample', url: 'https://www.instagram.com/p/rightmost/', gridRevision: revision,
+          finding: { signal: 'supportive', observation: 'Walked along the coast.' },
+        }] },
+      }) } },
+    };
+  }, gridRevision({ preview, alt: 'Coastal trail', edited: false }));
+  await page.addScriptTag({ content: await readFile('dist/chromium/content.js', 'utf8') });
+  const tile = page.locator('a[href="/p/rightmost/"]');
+  const marker = tile.locator('touch-grass-scanned');
+  await expect(tile.locator('img')).toHaveJSProperty('currentSrc', different);
+  await expect(marker).toHaveCount(0);
+  await page.setViewportSize({ width: 940, height: 900 });
+  await expect(tile.locator('img')).toHaveJSProperty('currentSrc', narrow);
+  await expect(marker).toHaveAttribute('data-signal', 'supportive');
+  await tile.locator('img').evaluate(image => { image.alt = 'Edited caption'; });
+  await expect(marker).toHaveCount(0);
+});
+
 test('profile widget scans and saves posts, showing only dated actions', async ({ page }) => {
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   const avatarUrl = 'https://media.cdninstagram.com/sample-avatar.jpg';
