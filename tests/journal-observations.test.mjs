@@ -64,3 +64,19 @@ test('profile avatars persist locally across scans and reject remote image URLs'
   const other = mergeProfileIntoJournal(latest, { ...profile(['third']), username: 'different', avatar: 'data:image/jpeg;base64,' + 'a'.repeat(48001) });
   assert.equal(other.observations[0].avatar, undefined);
 });
+
+test('scan photos stay in local observation records and are replaced when a post revision changes', () => {
+  const scan = profile(['photo']);
+  scan.analysis.posts[0].signal = 'supportive';
+  const preview = 'data:image/jpeg;base64,abcd';
+  Object.assign(scan.posts[0], { revision: 'one', photoPreviews: [preview, 'https://cdninstagram.com/photo.jpg'] });
+  const initial = mergeProfileIntoJournal(blankJournal(), scan);
+  assert.deepEqual(initial.observedPosts[0].photoPreviews, [preview]);
+  assert.equal(initial.observations[0].posts[0].photoPreviews, undefined);
+  delete scan.posts[0].photoPreviews;
+  const same = mergeProfileIntoJournal(initial, scan);
+  assert.deepEqual(same.observedPosts[0].photoPreviews, [preview]);
+  scan.posts[0].revision = 'two';
+  const changed = mergeProfileIntoJournal(same, scan);
+  assert.equal(changed.observedPosts[0].photoPreviews, undefined);
+});

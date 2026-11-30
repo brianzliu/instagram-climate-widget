@@ -1,6 +1,9 @@
 import { instagramStoryTarget } from './instagram-highlight.js';
 import { dateKey } from './domain.js';
 import { isCompressedPhoto } from './action-photos.js';
+import { scanPhotoPreviews } from './scan-photos.js';
+
+const MAX_JOURNAL_PREVIEW_LENGTH = 2_000_000;
 
 export const isProfileAvatar = value => typeof value === 'string' && value.length <= 48000 && isCompressedPhoto(value);
 
@@ -28,6 +31,7 @@ function entriesForProfile(profile) {
       : target?.kind === 'story'
         ? `instagram:story-${target.username}-${storyDay}`
         : `instagram:${match[1]}`;
+    const photoPreviews = scanPhotoPreviews(post.photoPreviews);
     return {
       id,
       username: profile.username, url: post.url,
@@ -43,6 +47,7 @@ function entriesForProfile(profile) {
       dateSource: post.dateSource || 'unknown', analyzedAt: profile.analyzedAt,
       firstObservedAt: profile.analyzedAt, reviewStatus: 'unreviewed',
       finding: profile.analysis?.posts?.find(p => p.index === i + 1) || null,
+      ...(photoPreviews.length ? { photoPreviews } : {}),
     };
   }).filter(Boolean);
 }
@@ -65,14 +70,28 @@ export function mergeProfileIntoJournal(journal, profile) {
   const entries = new Map(existing.map(({ date, ...entry }) => [entry.id, entry]));
   for (const post of entriesForProfile(profile)) {
     const previous = entries.get(post.id);
+    const previousPreviews = post.revision && previous?.revision === post.revision ? previous.photoPreviews : undefined;
     entries.set(post.id, { ...post,
       publishedAt: post.publishedAt || post.publishedDate ? post.publishedAt : previous?.publishedAt || null,
       publishedDate: post.publishedAt || post.publishedDate ? post.publishedDate : previous?.publishedDate || null,
       dateSource: post.dateSource !== 'unknown' ? post.dateSource : previous?.dateSource || 'unknown',
       firstObservedAt: previous?.firstObservedAt || post.firstObservedAt,
+      ...(post.finding?.signal === 'supportive' && previousPreviews && !post.photoPreviews ? { photoPreviews: previousPreviews } : {}),
     });
   }
-  return { ...journal, observedPosts: [...entries.values()],
-    observations: [{ ...scan, ...(savedAvatar ? { avatar: savedAvatar } : {}), savedToJournal: true },
+  let remaining = MAX_JOURNAL_PREVIEW_LENGTH;
+  const observedPosts = [...entries.values()].sort((a, b) => (b.analyzedAt || '').localeCompare(a.analyzedAt || ''))
+    .map(({ photoPreviews, ...post }) => {
+      const previews = [];
+      if (!post.stale) for (const preview of scanPhotoPreviews(photoPreviews)) {
+        if (preview.length > remaining) continue;
+        previews.push(preview);
+        remaining -= preview.length;
+      }
+      return previews.length ? { ...post, photoPreviews: previews } : post;
+    });
+  const scanPosts = (scan.posts || []).map(({ photoPreviews, ...post }) => post);
+  return { ...journal, observedPosts,
+    observations: [{ ...scan, posts: scanPosts, ...(savedAvatar ? { avatar: savedAvatar } : {}), savedToJournal: true },
       ...savedProfiles.filter(saved => !sameHandle(saved))] };
 }

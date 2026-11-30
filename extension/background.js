@@ -6,6 +6,7 @@ import { MAX_PHOTOS_PER_POST } from '../src/analysis-limits.js';
 import { blankJournal, demoJournal } from '../src/domain.js';
 import { editJournal } from '../src/journal-mutations.js';
 import { isProfileAvatar, mergeProfileIntoJournal } from '../src/journal-observations.js';
+import { MAX_SCAN_PREVIEW_LENGTH } from '../src/scan-photos.js';
 const api = globalThis.browser || chrome;
 const API_URL = 'http://127.0.0.1:8787';
 const captures = new Map();
@@ -248,8 +249,7 @@ function hammingDistance(hexA, hexB) {
   return count;
 }
 
-async function compressBitmapToJpeg(bitmap, portraitAware) {
-  const edge = portraitAware && bitmap.height > bitmap.width * 1.3 ? 640 : 448;
+async function compressBitmapToJpeg(bitmap, edge, limit = 200000) {
   const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height));
   const width = Math.max(1, Math.round(bitmap.width * scale));
   const height = Math.max(1, Math.round(bitmap.height * scale));
@@ -261,7 +261,7 @@ async function compressBitmapToJpeg(bitmap, portraitAware) {
   for (const quality of [0.72, 0.55, 0.38]) {
     const outBlob = await canvas.convertToBlob({ type: 'image/jpeg', quality });
     const dataUrl = await imageDataUrl(outBlob);
-    if (dataUrl.length <= 200000) return dataUrl;
+    if (dataUrl.length <= limit) return dataUrl;
   }
   throw new Error('Compressed photo exceeds the upload limit.');
 }
@@ -273,34 +273,21 @@ async function processImageItem(item) {
     && /^data:image\/jpeg;base64,/i.test(item.dataUrl)
     && item.dataUrl.length <= 200000;
 
-  if (hasValidJpegDataUrl) {
-    const blob = dataUrlToBlob(item.dataUrl);
-    const bitmap = await createImageBitmap(blob);
-    try {
-      const dhash = computeDhash(bitmap);
-      return {
-        dataUrl: item.dataUrl,
-        originalBytes: blob.size,
-        compressedBytes: item.dataUrl.length,
-        dhash,
-        mediaKey,
-      };
-    } finally {
-      bitmap.close();
-    }
-  }
-
   const sourceBlob = typeof item.dataUrl === 'string' && item.dataUrl.startsWith('data:image/')
     ? dataUrlToBlob(item.dataUrl)
     : await fetchInstagramImage(item.url);
   const bitmap = await createImageBitmap(sourceBlob);
   try {
     const dhash = computeDhash(bitmap);
-    const dataUrl = await compressBitmapToJpeg(bitmap, Boolean(item.portraitAware));
+    const edge = item.portraitAware && bitmap.height > bitmap.width * 1.3 ? 640 : 448;
+    const preview = await compressBitmapToJpeg(bitmap, 240, MAX_SCAN_PREVIEW_LENGTH).catch(() => null);
+    const dataUrl = item.previewOnly ? null
+      : hasValidJpegDataUrl ? item.dataUrl : await compressBitmapToJpeg(bitmap, edge);
     return {
       dataUrl,
+      preview,
       originalBytes: sourceBlob.size,
-      compressedBytes: dataUrl.length,
+      compressedBytes: dataUrl?.length ?? 0,
       dhash,
       mediaKey,
     };

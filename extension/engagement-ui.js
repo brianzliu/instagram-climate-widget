@@ -1,5 +1,6 @@
 import { ACTIONS, CATEGORIES, classifyCaption, createAction, dateKey } from '../src/domain.js';
 import { instagramStoryTarget } from '../src/instagram-highlight.js';
+import { observationText } from '../src/observation-text.js';
 import { normalizeInstagramHandle, PROFILE_REACTIONS } from '../src/profile-comparison.js';
 
 const defaultEscape = text =>
@@ -115,7 +116,7 @@ export function bindInlineLogForm(root, { post, finding, onSave, onCancel } = {}
   const form = root?.tagName === 'FORM' ? root : root?.querySelector?.('.inline-log-form');
   if (!form) return null;
 
-  const defaultTitle = (finding?.observation || post?.caption || '').trim().slice(0, 600);
+  const defaultTitle = (observationText(finding) || post?.caption?.trim() || '').slice(0, 600);
   const rawDate = post?.publishedDate || (typeof post?.publishedAt === 'string' ? post.publishedAt.slice(0, 10) : '');
   const defaultDate = validActionDate(rawDate);
 
@@ -174,7 +175,7 @@ export function renderInlineLogForm({ post, finding, escape = defaultEscape, onS
   const esc = escape || defaultEscape;
   const matchedKind = classifyCaption(`${finding?.observation || ''} ${post?.caption || ''}`)[0]?.kind;
   const defaultKind = matchedKind && ACTIONS.some(a => a.id === matchedKind) ? matchedKind : 'custom';
-  const defaultTitle = (finding?.observation || post?.caption || '').trim().slice(0, 600);
+  const defaultTitle = (observationText(finding) || post?.caption?.trim() || '').slice(0, 600);
   const rawDate = post?.publishedDate || (typeof post?.publishedAt === 'string' ? post.publishedAt.slice(0, 10) : '');
   const defaultDate = validActionDate(rawDate);
   const today = dateKey();
@@ -263,7 +264,7 @@ export function createBadgePopoverController({ api, message, styles = '', getCon
       : finding?.signal === 'supportive'
         ? 'Climate action'
         : 'Reviewed post';
-    const observation = finding?.observation || '';
+    const observation = observationText(finding);
     const evidence = finding?.evidence?.trim() || '';
     const hasDistinctEvidence = Boolean(evidence && evidence !== observation.trim());
     const context = getContext?.() || {};
@@ -419,7 +420,7 @@ export function createPostSpotlightController({ api, message, styles = '', grass
       const category = catId ? CATEGORIES[catId] : null;
       bodyHtml = `
         ${category ? `<div class="popover-head"><span class="popover-category" style="--cat-color:${category.color}">${defaultEscape(category.short)}</span></div>` : ''}
-        <p class="popover-observation">${defaultEscape(observedPost.finding.observation)}</p>
+        <p class="popover-observation">${defaultEscape(observationText(observedPost.finding))}</p>
         <div class="popover-actions">
           <button type="button" class="secondary" id="spotlight-save-idea">Save idea ↗</button>
           ${isLogged
@@ -471,7 +472,7 @@ export function createPostSpotlightController({ api, message, styles = '', grass
     });
 
     shadow.getElementById('spotlight-save-idea')?.addEventListener('click', () => {
-      const idea = observedPost?.finding?.observation || caption || topMatch?.label || '';
+      const idea = observationText(observedPost?.finding) || caption || topMatch?.label || '';
       message?.({
         type: 'OPEN_JOURNAL',
         view: 'plans',

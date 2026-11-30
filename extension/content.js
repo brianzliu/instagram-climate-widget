@@ -8,6 +8,8 @@ import grassLogo from '../public/touch-grass-logo.png';
 import { MAX_ANALYSIS_PHOTOS, MAX_PHOTOS_PER_POST, MAX_PROFILE_POSTS } from '../src/analysis-limits.js';
 import { ACTIONS, createAction, dateKey, monthRange } from '../src/domain.js';
 import { inferObservationAction } from '../src/observation-actions.js';
+import { observationText } from '../src/observation-text.js';
+import { scanPhotoPreviews } from '../src/scan-photos.js';
 import { normalizeInstagramHandle } from '../src/profile-comparison.js';
 import {
   bindInlineLogForm,
@@ -188,7 +190,7 @@ function updateMarkers() {
     if (changedPosts.has(tile.url) || !record?.finding || record.finding.signal === 'notAnalyzed'
       || record.post.stale || !matchesGridRevision(record.post.gridRevision, tile)) continue;
     active.add(tile.link);
-    const label = `Last scan: ${record.finding.observation}`;
+    const label = `Last scan: ${observationText(record.finding)}`;
     const catId = inferPostCategory(record.finding, record.post);
     const postId = postIdFromUrl(tile.url);
     const isLogged = Boolean(postId && loggedPostIds.has(postId));
@@ -315,12 +317,12 @@ async function captureProfileAvatar(photo) {
   return null;
 }
 
-async function fetchPostImages(items, portraitAware, stillHere) {
-  if (!items.length) return { images: [], originalBytes: 0, compressedBytes: 0, warnings: [] };
+async function fetchPostImages(items, portraitAware, stillHere, previewOnly = false) {
+  if (!items.length) return { images: [], previews: [], originalBytes: 0, compressedBytes: 0, warnings: [] };
   try {
     const batch = await message({
       type: 'FETCH_AND_COMPRESS_IMAGES',
-      items: items.map(photo => ({ url: photo.url, dataUrl: photo.dataUrl, mediaKey: photo.mediaKey, portraitAware })),
+      items: items.map(photo => ({ url: photo.url, dataUrl: photo.dataUrl, mediaKey: photo.mediaKey, portraitAware, previewOnly })),
     });
     stillHere();
     if (Array.isArray(batch?.images)) {
@@ -335,34 +337,32 @@ async function fetchPostImages(items, portraitAware, stillHere) {
           compressedBytes += entry.compressedBytes || Math.round(entry.dataUrl.length * .75);
         }
       }
-      return { images, originalBytes, compressedBytes, warnings };
+      return { images, previews: scanPhotoPreviews(batch.images.map(image => image?.preview)), originalBytes, compressedBytes, warnings };
     }
   } catch (e) {
     stillHere();
     if (!/Unknown Touch Grass request/i.test(e?.message || '')) throw e;
   }
   const images = [];
+  const previews = [];
   const warnings = [];
   let originalBytes = 0, compressedBytes = 0;
   for (const [j, photo] of items.entries()) {
     stillHere();
     try {
-      if (photo.dataUrl && photo.dataUrl.startsWith('data:image/jpeg;base64,') && photo.dataUrl.length <= 200000) {
-        images.push(photo.dataUrl);
-        const bytes = Math.round(photo.dataUrl.length * .75);
-        originalBytes += bytes;
-        compressedBytes += bytes;
-        continue;
-      }
-      const raw = await message({ type: 'FETCH_IMAGE', url: photo.url });
+      const raw = photo.dataUrl ? { dataUrl: photo.dataUrl } : await message({ type: 'FETCH_IMAGE', url: photo.url });
       stillHere();
-      const compressed = await compressImage(raw.dataUrl);
-      originalBytes += raw.originalBytes || 0;
-      compressedBytes += Math.round(compressed.length * .75);
-      images.push(compressed);
+      if (!previewOnly) {
+        const compressed = await compressImage(raw.dataUrl);
+        originalBytes += raw.originalBytes || 0;
+        compressedBytes += Math.round(compressed.length * .75);
+        images.push(compressed);
+      }
+      const preview = await compressImage(raw.dataUrl, { edge: 240, quality: 0.55 }).catch(() => null);
+      if (preview) previews.push(preview);
     } catch (e) { stillHere(); warnings.push(`Photo ${j + 1}: ${e.message}`); }
   }
-  return { images, originalBytes, compressedBytes, warnings };
+  return { images, previews: scanPhotoPreviews(previews), originalBytes, compressedBytes, warnings };
 }
 
 async function analyze(highlight = false, options = {}) {
@@ -463,7 +463,8 @@ async function analyze(highlight = false, options = {}) {
               maxPhotos: photoBudget,
               ...(posts.length > 1 ? { sessionId } : {}),
               ...(tile.title && tile.title !== 'Highlight' ? { title: tile.title } : {}),
-              ...(canReuseBase && saved.post.slideCount && saved.post.firstSlideKey && !options.forceRefresh
+              ...(canReuseBase && (cachedFinding.signal !== 'supportive' || saved.post.photoPreviews?.length)
+                && saved.post.slideCount && saved.post.firstSlideKey && !options.forceRefresh
                 ? { expectedSlideCount: saved.post.slideCount, expectedFirstSlideKey: saved.post.firstSlideKey }
                 : {}),
             });
@@ -521,6 +522,7 @@ async function analyze(highlight = false, options = {}) {
         publishedDate: null,
         dateSource: 'unknown',
         images: [],
+        photoPreviews: revision && saved?.post.revision === revision ? scanPhotoPreviews(saved.post.photoPreviews) : [],
         warnings: [...(data.warnings || [])],
         isVideo: Boolean(data.isVideo),
       };
@@ -542,6 +544,7 @@ async function analyze(highlight = false, options = {}) {
         imageTasks.push((async () => {
           const batch = await fetchPostImages(queuedPhotos, highlight, stillHere);
           entry.images = batch.images;
+          if (batch.previews.length) entry.photoPreviews = batch.previews;
           entry.warnings.push(...batch.warnings);
           originalBytes += batch.originalBytes;
           compressedBytes += batch.compressedBytes;
@@ -558,6 +561,14 @@ async function analyze(highlight = false, options = {}) {
         })());
       } else {
         entry.revision = finding ? revision : null;
+        if (finding?.signal === 'supportive' && !entry.photoPreviews.length) {
+          imageTasks.push((async () => {
+            const photos = data.images.length ? data.images.slice(0, MAX_PHOTOS_PER_POST)
+              : /^https:\/\//.test(tile.preview) ? [{ url: tile.preview }] : [];
+            const batch = await fetchPostImages(photos, highlight, stillHere, true).catch(() => null);
+            if (batch?.previews.length) entry.photoPreviews = batch.previews;
+          })());
+        }
       }
     }
     await Promise.all(imageTasks);
@@ -566,7 +577,10 @@ async function analyze(highlight = false, options = {}) {
     if (!pending.length && !reused) throw new Error(highlight ? 'No readable images found in these Highlights.' : 'No photos or captions could be read. Check Instagram permissions.');
     let response;
     if (pending.length && health.configured) {
-      const uploads = pending.map(i => collected[i]);
+      const uploads = pending.map(i => {
+        const { photoPreviews, ...upload } = collected[i];
+        return upload;
+      });
       showProgress(`Checking ${uploads.length} posts…`, posts.length, posts.length, true);
       const job = await message({ type: 'START_ANALYSIS', posts: uploads });
       for (let i = 0; i < 100; i++) {
@@ -608,7 +622,10 @@ async function analyze(highlight = false, options = {}) {
     const next = {
       id: crypto.randomUUID(), username, sourceType: highlight ? 'highlight' : 'post', analyzedAt: new Date().toISOString(), analysis,
       model: response?.model || previous?.model || null, coverage,
-      posts: collected.map(({ images, ...post }) => ({ ...post, photoCount: images.length })),
+      posts: collected.map(({ images, photoPreviews, ...post }, i) => ({
+        ...post, photoCount: images.length,
+        ...(combined[i].signal === 'supportive' && photoPreviews?.length ? { photoPreviews } : {}),
+      })),
     };
     const avatar = await profileAvatar;
     stillHere();
@@ -655,11 +672,12 @@ function showResults(data) {
   const isOwnProfile = Boolean(ownHandle && normalizeInstagramHandle(currentUsername) === ownHandle);
   const findings = postFindings.flatMap(finding => {
     const source = data.posts[finding.index - 1];
-    if (!source || source.stale || !['supportive', 'higherImpact'].includes(finding.signal) || !finding.observation?.trim()) return [];
+    const summary = observationText(finding);
+    if (!source || source.stale || !['supportive', 'higherImpact'].includes(finding.signal) || !summary) return [];
     const category = inferPostCategory(finding, source);
     const postId = postIdFromUrl(source.url, { ...source, analyzedAt: source.analyzedAt || data.analyzedAt });
     return [{
-      text: source.highlightTitle ? `${source.highlightTitle} · ${finding.observation.trim()}` : finding.observation.trim(),
+      text: source.highlightTitle ? `${source.highlightTitle} · ${summary}` : summary,
       source,
       finding,
       category,

@@ -193,7 +193,7 @@ test('collector stops advancing an eight-slide carousel after five photos', asyn
   expect(result.publishedAt).toBeNull();expect(result.publishedDate).toBeNull();
 });
 
-test('shared tooltip and matching post revisions work without a model or photo downloads', async ({ page }) => {
+test('matching shared findings can backfill local previews without a model', async ({ page }) => {
   await page.route('https://www.instagram.com/**', route => route.fulfill({ contentType: 'text/html', body: profileHTML }));
   await page.goto('https://www.instagram.com/sample/');
   await page.evaluate(async () => {
@@ -205,12 +205,19 @@ test('shared tooltip and matching post revisions work without a model or photo d
       revision, action: 'Joined a park cleanup.', publishedDate: '2026-08-15', url: `https://www.instagram.com/p/post${i}/`,
     }));
     window.sharedRequests = [];
+    window.previewOnly = [];
+    const preview = document.createElement('canvas').toDataURL('image/jpeg');
     window.chrome = {
       runtime: { sendMessage: async data => {
         sharedRequests.push(data.type);
         if (data.type === 'HEALTH') return { configured: false, community: true };
         if (data.type === 'COMMUNITY_PROFILE') return { profile: { posts } };
         if (data.type === 'COLLECT_POST') return { caption, captionSource: 'post heading', images: [{ url: photo }], warnings: [], isVideo: false };
+        if (data.type === 'FETCH_AND_COMPRESS_IMAGES') {
+          previewOnly.push(...data.items.map(item => item.previewOnly));
+          return { images: [{ preview }] };
+        }
+        if (data.type === 'SAVE_PROFILE') window.backfilledProfile = data.profile;
         return { ok: true };
       } },
       storage: { local: { get: async () => ({}) } },
@@ -231,6 +238,8 @@ test('shared tooltip and matching post revisions work without a model or photo d
   await expect(widget.locator('.action-list strong').first()).toHaveText('Aug. 2026');
   await expect(page.locator('touch-grass-scanned')).toHaveCount(10);
   await expect(page.locator('touch-grass-scanned').first()).toHaveAttribute('title', /^Last scan: /);
+  expect(await page.evaluate(() => previewOnly)).toEqual(Array(10).fill(true));
+  expect(await page.evaluate(() => backfilledProfile.posts.every(post => post.photoPreviews.length === 1))).toBe(true);
   expect(await page.evaluate(() => sharedRequests.filter(type => ['START_ANALYSIS', 'FETCH_IMAGE', 'SHARE_POSTS'].includes(type)))).toEqual([]);
 });
 
