@@ -219,9 +219,9 @@ export function createCommunityServer({ directory, tokens = {}, appDirectory = '
       }
 
       const asset = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-      const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp' };
+      const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', ttf: 'font/ttf' };
       const type = types[asset.split('.').at(-1)];
-      if (req.method !== 'GET' || !/^(?:assets\/)?[\w-]+\.[a-z]+$/.test(asset) || !type) return send(404, { error: 'Not found.' });
+      if (req.method !== 'GET' || !/^(?:(?:assets|fonts)\/)?[\w-]+\.[a-z]+$/.test(asset) || !type) return send(404, { error: 'Not found.' });
       let data;
       try { data = await readFile(join(appDirectory, asset)); }
       catch (e) { if (e.code === 'ENOENT') return send(404, { error: 'Not found.' }); throw e; }

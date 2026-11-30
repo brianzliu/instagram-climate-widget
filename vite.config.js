@@ -1,3 +1,12 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-export default defineConfig({ plugins: [react()], base: './', build: { outDir: 'dist/app', emptyOutDir: true } });
+
+export default defineConfig({
+  plugins: [react()],
+  base: './',
+  build: {
+    outDir: 'dist/app',
+    emptyOutDir: true,
+    rollupOptions: { input: ['index.html', 'pie-chart.html'] },
+  },
+});

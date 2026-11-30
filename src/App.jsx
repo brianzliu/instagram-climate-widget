@@ -519,6 +519,10 @@ export default function App() {
               {mode === 'personal' && <div className="settings-row"><div><strong>Import personal actions</strong><p>Load actions from a Touch Grass JSON export.</p></div><input type="file" aria-label="Import personal actions" accept=".json,application/json" onChange={importActions} /></div>}
               <div className="settings-row"><div><strong>Clear {mode === 'demo' ? 'demo' : 'personal'} data</strong><p>Delete all {mode} records from this browser.</p></div><button className="button danger" onClick={() => setModal('clear')}><Trash2 size={16} />Clear data</button></div>
             </section>
+            <section className="section">
+              <h2>Pie chart generator</h2>
+              <div className="settings-row"><div><p>Turn counts or percentages into a PNG.</p></div><a className="button secondary" href="./pie-chart.html">Open generator</a></div>
+            </section>
             <details className="info-disclosure">
               <summary>Setup &amp; permissions</summary>
               {(extensionAPI || import.meta.env.DEV) && <>

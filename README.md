@@ -52,6 +52,12 @@ Open **My Instagram profile** at the bottom of the sidebar and enter your handle
 
 Overview shows the longest run of consecutive days with a journal action in the selected period.
 
+## Make a pie chart PNG
+
+Open **Settings → Pie chart generator** in Touch Grass, or run `npm run dev` and visit `http://127.0.0.1:5173/pie-chart.html`. Edit the example categories, colors, and values, then choose **Download PNG**. The generator converts counts or percentages to shares of their total and draws the PNG in your browser.
+
+The editor supports up to 12 categories. Zero values and slices too small to label appear in the legend. Exported images have a cream background and the example chart exports at 1968 × 1044 pixels. Longer labels and more categories can increase the image dimensions. Save the PNG before closing the page if you want to keep the chart.
+
 ## Host the optional photo-sharing service
 
 The community server serves the web app and its public board API. Run a single Node process with a persistent cloud disk mounted at `TOUCH_GRASS_DATA_DIR`, behind an HTTPS reverse proxy. The data is stored on that disk across restarts. The community process needs no OpenRouter credentials.

@@ -23,12 +23,12 @@ function circle(ctx, x, y, radius, fill) {
 
 function drawSliceLabel(ctx, centerY, slice) {
   const angle = slice.start + slice.span / 2;
-  const distance = slice.span === fullTurn ? 0 : radius * (slice.span < 0.55 ? 0.65 : 0.55);
+  const distance = slice.span === fullTurn ? 0 : radius * (slice.span < 0.55 ? 0.65 : 0.53);
   const x = Math.cos(angle) * distance;
   const y = Math.sin(angle) * distance;
 
   for (let size = 39; size >= 18; size--) {
-    ctx.font = `650 ${size}px "Chart Fredoka", sans-serif`;
+    ctx.font = `600 ${size}px "Chart Fredoka", sans-serif`;
     const textWidth = ctx.measureText(slice.text).width;
     const corners = [-1, 1].flatMap(side => [-1, 1].map(vertical => [
       x + side * (textWidth / 2 + 3), y + vertical * (size * 0.38 + 3),
@@ -59,11 +59,15 @@ export function drawPieChart(canvas, rows) {
   });
 
   const ctx = canvas.getContext('2d');
-  const legendFont = '650 27px "Chart Fredoka", sans-serif';
-  ctx.font = legendFont;
+  const percentFont = '600 26px "Chart Fredoka", sans-serif';
+  const labelFont = '600 24px "Chart Fredoka", sans-serif';
+  ctx.font = percentFont;
   const percentWidth = Math.max(...slices.map(slice => ctx.measureText(slice.text).width));
+  ctx.font = labelFont;
   const labelWidth = Math.max(...slices.map(slice => ctx.measureText(slice.label).width));
-  const legendWidth = Math.max(232, Math.ceil(62 + percentWidth + 12 + labelWidth + 14));
+  const percentX = 59 + percentWidth / 2;
+  const labelX = 64 + percentWidth;
+  const legendWidth = Math.max(232, Math.ceil(labelX + labelWidth * 0.78 + 12));
   const legendHeight = 26 + 37 * slices.length;
   const legendX = 357;
   const width = Math.max(656, legendX + legendWidth + 40);
@@ -112,14 +116,15 @@ export function drawPieChart(canvas, rows) {
   ctx.stroke();
 
   ctx.lineWidth = 4;
-  ctx.font = legendFont;
   for (const [index, slice] of slices.entries()) {
     const y = legendY + 31.5 + 37 * index;
     circle(ctx, legendX + 39, y, 16, slice.color);
     ctx.fillStyle = ink;
-    ctx.textAlign = 'right';
-    ctx.fillText(slice.text, legendX + 62 + percentWidth, y);
+    ctx.font = percentFont;
+    ctx.textAlign = 'center';
+    ctx.fillText(slice.text, legendX + percentX, y);
+    ctx.font = labelFont;
     ctx.textAlign = 'left';
-    ctx.fillText(slice.label, legendX + 74 + percentWidth, y);
+    ctx.fillText(slice.label, legendX + labelX, y, legendWidth - labelX - 12);
   }
 }
