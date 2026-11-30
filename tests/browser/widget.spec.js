@@ -102,11 +102,8 @@ test('profile widget scans and saves posts, showing only dated actions', async (
   expect(await page.evaluate(() => saved[0].avatar)).toMatch(/^data:image\/jpeg;base64,/);
   expect(await page.evaluate(() => JSON.stringify(sentPosts).includes(avatar))).toBe(false);
   await expect(page.locator('touch-grass-scanned')).toHaveCount(10);
-  const checkmarkStatus = widget.getByText('Checkmark status', { exact: true });
-  await checkmarkStatus.click();
-  await expect(widget.getByText('Grid posts detected: 10.')).toBeVisible();
-  await expect(widget.getByText('Green checkmark.', { exact: false })).toHaveCount(9);
-  await checkmarkStatus.click();
+  await expect(widget.getByText('Checkmark status', { exact: true })).toHaveCount(0);
+  await expect(page.locator('touch-grass-scanned[data-signal="supportive"]')).toHaveCount(9);
   await expect(page.locator('touch-grass-scanned').first()).toHaveAttribute('title', /^Last scan: /);
   const secondMarker = page.locator('touch-grass-scanned[data-post-url$="/p/post1/"]');
   await secondMarker.evaluate(element => element.remove());
@@ -161,15 +158,8 @@ test('partial scans mark completed posts and explain why other checkmarks are mi
   await expect(page.locator('touch-grass-scanned')).toHaveCount(1);
   await expect(page.locator('touch-grass-scanned[data-post-url$="/p/post0/"]')).toBeVisible();
   await expect(widget.getByText(/model findings|caption|collection notes|positive action spotted/i)).toHaveCount(0);
-  const badgeHelp = widget.getByText('Checkmark status', { exact: true });
-  await badgeHelp.click();
-  await expect(widget.getByRole('link', { name: 'Post 2', exact: true })).toHaveAttribute('href', 'https://www.instagram.com/p/post1/');
-  await expect(widget.getByText('The scan did not finish for this post.', { exact: false })).toHaveCount(9);
-  await badgeHelp.click();
   await page.locator('a[href="/p/post0/"] img').evaluate(image => { image.alt = 'New cover description'; });
   await expect(page.locator('touch-grass-scanned')).toHaveCount(0);
-  await badgeHelp.click();
-  await expect(widget.getByText('The current grid cover or its description differs from the saved scan.', { exact: false })).toBeVisible();
 });
 
 test('collector reads full caption and advances a carousel without reading comments', async ({ page }) => {

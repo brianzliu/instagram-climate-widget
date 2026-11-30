@@ -193,32 +193,6 @@ function savedGridFindings() {
   return saved;
 }
 
-function missingBadgeReason(tile, record) {
-  if (changedPosts.has(tile.url) || record?.post.stale) return 'Post changed since its last scan.';
-  if (!record) return 'No saved scan for this post.';
-  if (!record.finding || record.finding.signal === 'notAnalyzed') return 'The scan did not finish for this post.';
-  if (!record.post.gridRevision) return 'This scan has no saved grid cover.';
-  if (!matchesGridRevision(record.post.gridRevision, tile)) return 'The current grid cover or its description differs from the saved scan.';
-  return '';
-}
-
-function showBadgeDetails(disclosure, highlight) {
-  const saved = savedGridFindings();
-  const tiles = gridPosts(document, Infinity);
-  const details = tiles.map((tile, index) => {
-    const record = saved.get(tile.url);
-    const state = missingBadgeReason(tile, record) || (
-      record.finding.signal === 'supportive' ? 'Green checkmark.' :
-        record.finding.signal === 'higherImpact' ? 'Follow-up badge.' : 'Neutral scan badge.'
-    );
-    return `<li><a href="${escape(tile.url)}">Post ${index + 1}</a> · ${escape(state)}</li>`;
-  });
-  disclosure.querySelector('p').textContent = highlight
-    ? `This scan contains Highlights or Stories. Grid posts detected: ${tiles.length}.`
-    : `Grid posts detected: ${tiles.length}.`;
-  disclosure.querySelector('ul').innerHTML = details.join('');
-}
-
 function scheduleMarkerLayout() {
   if (markerFrame || !markers.size) return;
   markerFrame = requestAnimationFrame(() => {
@@ -247,7 +221,8 @@ function updateMarkers() {
   let newCount = 0;
   if (profile) for (const tile of gridPosts(document, Infinity)) {
     const record = saved.get(tile.url);
-    if (missingBadgeReason(tile, record)) continue;
+    if (changedPosts.has(tile.url) || !record?.finding || record.finding.signal === 'notAnalyzed'
+      || record.post.stale || !matchesGridRevision(record.post.gridRevision, tile)) continue;
     active.add(tile.link);
     const label = `Last scan: ${observationText(record.finding)}`;
     const catId = inferPostCategory(record.finding, record.post);
@@ -778,7 +753,6 @@ function showResults(data) {
     ? renderReactionBar({ username: currentUsername, journal: personalJournal, escape })
     : '';
   const missing = postFindings.filter(finding => finding.signal === 'notAnalyzed').length;
-  const badgeDetails = '<details class="scan-badge-details" id="scan-badge-details"><summary>Checkmark status</summary><p></p><ul></ul></details>';
   const item = highlight ? 'Highlight' : 'post';
   const journalUrl = api.runtime.getURL?.('index.html#journal') || '#journal';
   const footer = `<div class="result-actions">
@@ -787,15 +761,11 @@ function showResults(data) {
       ? `<a class="saved-state" id="journal" href="${escape(journalUrl)}"><span aria-hidden="true">✓ </span>Saved to journal <span aria-hidden="true">↗</span></a>`
       : '<button class="text-link" id="save">Retry saving to journal</button>'}
   </div>`;
-  shell(`${badgeDetails}${sharedThemesLabel}${batchLogCta}${themeChips}${actions ? `<div class="action-scroll">${actions}</div>` : '<p class="empty-result">No climate actions spotted.</p>'}${reactionBar}
+  shell(`${sharedThemesLabel}${batchLogCta}${themeChips}${actions ? `<div class="action-scroll">${actions}</div>` : '<p class="empty-result">No climate actions spotted.</p>'}${reactionBar}
     ${missing ? `<p role="status">${missing} ${item}${missing === 1 ? '' : 's'} couldn't be checked. Tap ↻ to retry.</p>` : ''}
     ${shareCandidates.length ? '<button class="secondary" id="review-share">Share photos</button>' : ''}`, footer, { showBack: true });
 
   bindJournalButton();
-  const badgeDisclosure = shadow.getElementById('scan-badge-details');
-  badgeDisclosure?.addEventListener('toggle', () => {
-    if (badgeDisclosure.open) showBadgeDetails(badgeDisclosure, highlight);
-  });
   shadow.getElementById('review-all-log')?.addEventListener('click', () => reviewBatchLog(data, unloggedOwnItems));
   shadow.getElementById('save')?.addEventListener('click', async event => {
     const button = event.currentTarget;

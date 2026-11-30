@@ -65,11 +65,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .action-list .text-link { display: block; margin-top: 4px; }
 .action-scroll + .secondary { margin-top: 12px; }
 .body .empty-result { margin-bottom: 0; color: #54674c; }
-.scan-badge-details { margin: 0 0 7px; color: #3d5c43; font-size: 12px; }
-.scan-badge-details summary { cursor: pointer; font-weight: 650; }
-.body .scan-badge-details p { margin: 5px 0; color: inherit; }
-.scan-badge-details ul { max-height: 135px; overflow-y: auto; margin: 5px 0 0; padding: 0; list-style: none; }
-.scan-badge-details li + li { margin-top: 4px; }
 
 :host([data-placement="inline"]) { position: relative; max-width: 100%; margin: 10px 0 16px; }
 :host([data-placement="left"]) .collapsed { margin-inline-start: auto; }
