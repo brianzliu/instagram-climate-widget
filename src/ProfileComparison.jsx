@@ -141,30 +141,32 @@ export default function ProfileComparison({ handle, myAvatar, journal, unloggedS
               : [];
             return (
               <li key={item.id} className={`community-feed-card${isMine ? ' community-feed-card-mine' : ''}`}>
-                <div className="community-feed-head">
-                  <div className="community-feed-author">
-                    <ProfileAvatar
-                      username={item.username}
-                      avatar={isMine ? (item.avatar || myAvatar) : item.avatar}
-                    />
-                    <div>
-                      <strong>@{item.username}</strong>
-                      <div>
-                        {isMine && <span className="community-feed-you">You</span>}{' '}
-                        <time dateTime={item.date || undefined}>{shortFeedDate(item.date)}</time>
-                        {item.highlightTitle ? ` · ${item.highlightTitle}` : ''}
+                <div className="community-feed-body">
+                  <div className="community-feed-copy">
+                    <div className="community-feed-head">
+                      <div className="community-feed-author">
+                        <ProfileAvatar
+                          username={item.username}
+                          avatar={isMine ? (item.avatar || myAvatar) : item.avatar}
+                        />
+                        <div>
+                          <strong>@{item.username}</strong>
+                          <div>
+                            {isMine && <span className="community-feed-you">You</span>}{' '}
+                            <time dateTime={item.date || undefined}>{shortFeedDate(item.date)}</time>
+                            {item.highlightTitle ? ` · ${item.highlightTitle}` : ''}
+                          </div>
+                        </div>
                       </div>
+                      {item.category && (
+                        <span className="community-feed-cat">
+                          <i aria-hidden="true" style={{ background: item.category.color }} />
+                          {item.category.short}
+                        </span>
+                      )}
                     </div>
+                    <p className="community-feed-summary">{item.summary}</p>
                   </div>
-                  {item.category && (
-                    <span className="community-feed-cat">
-                      <i aria-hidden="true" style={{ background: item.category.color }} />
-                      {item.category.short}
-                    </span>
-                  )}
-                </div>
-                <div className="scan-gallery-row">
-                  <p className="community-feed-summary">{item.summary}</p>
                   <ScanPhotoGallery post={item.post} />
                 </div>
                 <div className="community-feed-foot">

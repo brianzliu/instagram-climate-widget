@@ -106,7 +106,10 @@ test('Community feed displays filterable profile moments and triggers reactions'
   await expect(page.locator('.community-feed-card')).toHaveCount(1);
   await expect(page.locator('.community-feed-card')).toContainText('Shared a photo of a plant-based dinner.');
   await expect(page.getByText('Homemade veggie dinner.', { exact: false })).toHaveCount(0);
-  await page.getByRole('button', { name: 'View post photos (1)' }).click();
+  const thumbnail = page.getByRole('button', { name: 'View post photos (1)' });
+  const summary = page.locator('.community-feed-summary');
+  expect((await thumbnail.boundingBox()).y).toBeLessThan((await summary.boundingBox()).y);
+  await thumbnail.click();
   await expect(page.getByRole('dialog', { name: 'Post photos' })).toBeVisible();
   await page.getByRole('button', { name: 'Close photo gallery' }).click();
 
