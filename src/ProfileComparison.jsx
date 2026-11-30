@@ -98,6 +98,81 @@ export default function ProfileComparison({ handle, myAvatar, journal, unloggedS
   </section>;
 
   return <>
+    <section className="profile-comparison" aria-labelledby="profile-comparison-title">
+    <header className="profile-comparison-header">
+      <h2 id="profile-comparison-title">Compare profiles</h2>
+      {peer && <label className="profile-selector">Compare with
+        <select value={peer.username} onChange={event => setSelectedPeer(event.target.value)}>
+          {peers.filter(profile => profile !== secondPeer).map(profile => <option key={profile.username} value={profile.username}>@{profile.username}</option>)}
+        </select>
+      </label>}
+      {peers.length > 1 && <label className="profile-selector">Second profile
+        <select value={secondPeer?.username ?? ''} onChange={event => setSelectedSecondPeer(event.target.value)}>
+          <option value="">Add a profile</option>
+          {peers.filter(profile => profile !== peer).map(profile => <option key={profile.username} value={profile.username}>@{profile.username}</option>)}
+        </select>
+      </label>}
+    </header>
+    <div className="profile-table-wrap" role={secondPeer ? 'region' : undefined} aria-label={secondPeer ? 'Three-profile comparison' : undefined} tabIndex={secondPeer ? 0 : undefined}>
+      <table className={`profile-comparison-table${secondPeer ? ' profile-comparison-table-three' : ''}`}>
+        <colgroup><col className="profile-metric-column" />{columns.map((profile, i) => <col key={profile?.username ?? i} />)}</colgroup>
+        <thead><tr>
+          <td />
+          <th scope="col"><ProfileHeading username={username} profile={self} avatar={self?.avatar || myAvatar} mine unloggedSelfCount={unloggedSelfCount} onSetHandle={onSetHandle} onDeleteProfile={onDeleteProfile} onReviewSelf={onReviewSelf} /></th>
+          <th scope="col"><ProfileHeading username={peer?.username} profile={peer} onDeleteProfile={onDeleteProfile} onViewPosts={onViewPosts} /></th>
+          {secondPeer && <th scope="col"><ProfileHeading username={secondPeer.username} profile={secondPeer} onDeleteProfile={onDeleteProfile} onViewPosts={onViewPosts} /></th>}
+        </tr></thead>
+        <tbody>
+          <tr><th scope="row">Posts checked</th>{columns.map((profile, i) => <td key={profile?.username ?? i}>{profile?.analyzed ?? '–'}</td>)}</tr>
+          {activityRows.map(([id, label]) => <tr key={id}>
+            <th scope="row">{label}</th>
+            {columns.map((profile, i) => <td key={profile?.username ?? i}>{profile?.analyzed ? profile.activities[id] ?? 0 : '–'}</td>)}
+          </tr>)}
+        </tbody>
+      </table>
+    </div>
+    <p className="profile-comparison-note">{activityRows.length
+      ? 'Activity counts show how many scanned posts or Highlights mention or depict each activity.'
+      : 'No specific activities identified in the scans for these profiles.'}</p>
+    {comparedPeers.map(profile => {
+      const handle = profile.username;
+      const highlights = peerHighlights.get(handle) ?? [];
+      const activeReactions = Object.hasOwn(journal.profileReactions || {}, handle) ? journal.profileReactions[handle] : [];
+      return <div key={handle}>
+        {highlights.length > 0 && (
+          <div className="profile-peer-insights">
+              <ul className="profile-peer-highlights" aria-label={`Highlights from @${handle}`}>
+                {highlights.map(item => (
+                  <li key={item.id}>
+                    <span>{item.text}</span>
+                    {onPlanIdea && (
+                      <button type="button" className="text-button" onClick={() => onPlanIdea(item.text, handle)}>
+                        Try this ↗
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+          </div>
+        )}
+        <div className="profile-reactions">
+          <span>React to @{handle}’s scan</span>
+          <div role="group" aria-label={`Local reactions to @${handle}’s scan`}>
+            {reactions.map(({ id, label, icon: Icon }) => <button key={id} type="button" data-reaction={id} aria-pressed={activeReactions.includes(id)} onClick={() => onReact(handle, id)}>
+              <Icon aria-hidden="true" size={16} />{label}
+            </button>)}
+          </div>
+        </div>
+        {highlights.length > 0 && activeReactions.includes('useful') && onPlanIdea && (
+          <div className="profile-plan-prompt">
+            <button type="button" className="text-button" onClick={() => onPlanIdea(highlights[0].text, handle)}>
+              Save an idea to try ↗
+            </button>
+          </div>
+        )}
+      </div>;
+    })}
+  </section>
     {feedItems.length > 0 && (
       <section className="community-feed-section" aria-labelledby="community-feed-title">
         <div className="community-feed-top">
@@ -219,80 +294,5 @@ export default function ProfileComparison({ handle, myAvatar, journal, unloggedS
         )}
       </section>
     )}
-    <section className="profile-comparison" aria-labelledby="profile-comparison-title">
-    <header className="profile-comparison-header">
-      <h2 id="profile-comparison-title">Compare profiles</h2>
-      {peer && <label className="profile-selector">Compare with
-        <select value={peer.username} onChange={event => setSelectedPeer(event.target.value)}>
-          {peers.filter(profile => profile !== secondPeer).map(profile => <option key={profile.username} value={profile.username}>@{profile.username}</option>)}
-        </select>
-      </label>}
-      {peers.length > 1 && <label className="profile-selector">Second profile
-        <select value={secondPeer?.username ?? ''} onChange={event => setSelectedSecondPeer(event.target.value)}>
-          <option value="">Add a profile</option>
-          {peers.filter(profile => profile !== peer).map(profile => <option key={profile.username} value={profile.username}>@{profile.username}</option>)}
-        </select>
-      </label>}
-    </header>
-    <div className="profile-table-wrap" role={secondPeer ? 'region' : undefined} aria-label={secondPeer ? 'Three-profile comparison' : undefined} tabIndex={secondPeer ? 0 : undefined}>
-      <table className={`profile-comparison-table${secondPeer ? ' profile-comparison-table-three' : ''}`}>
-        <colgroup><col className="profile-metric-column" />{columns.map((profile, i) => <col key={profile?.username ?? i} />)}</colgroup>
-        <thead><tr>
-          <td />
-          <th scope="col"><ProfileHeading username={username} profile={self} avatar={self?.avatar || myAvatar} mine unloggedSelfCount={unloggedSelfCount} onSetHandle={onSetHandle} onDeleteProfile={onDeleteProfile} onReviewSelf={onReviewSelf} /></th>
-          <th scope="col"><ProfileHeading username={peer?.username} profile={peer} onDeleteProfile={onDeleteProfile} onViewPosts={onViewPosts} /></th>
-          {secondPeer && <th scope="col"><ProfileHeading username={secondPeer.username} profile={secondPeer} onDeleteProfile={onDeleteProfile} onViewPosts={onViewPosts} /></th>}
-        </tr></thead>
-        <tbody>
-          <tr><th scope="row">Posts checked</th>{columns.map((profile, i) => <td key={profile?.username ?? i}>{profile?.analyzed ?? '–'}</td>)}</tr>
-          {activityRows.map(([id, label]) => <tr key={id}>
-            <th scope="row">{label}</th>
-            {columns.map((profile, i) => <td key={profile?.username ?? i}>{profile?.analyzed ? profile.activities[id] ?? 0 : '–'}</td>)}
-          </tr>)}
-        </tbody>
-      </table>
-    </div>
-    <p className="profile-comparison-note">{activityRows.length
-      ? 'Activity counts show how many scanned posts or Highlights mention or depict each activity.'
-      : 'No specific activities identified in the scans for these profiles.'}</p>
-    {comparedPeers.map(profile => {
-      const handle = profile.username;
-      const highlights = peerHighlights.get(handle) ?? [];
-      const activeReactions = Object.hasOwn(journal.profileReactions || {}, handle) ? journal.profileReactions[handle] : [];
-      return <div key={handle}>
-        {highlights.length > 0 && (
-          <div className="profile-peer-insights">
-              <ul className="profile-peer-highlights" aria-label={`Highlights from @${handle}`}>
-                {highlights.map(item => (
-                  <li key={item.id}>
-                    <span>{item.text}</span>
-                    {onPlanIdea && (
-                      <button type="button" className="text-button" onClick={() => onPlanIdea(item.text, handle)}>
-                        Try this ↗
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-          </div>
-        )}
-        <div className="profile-reactions">
-          <span>React to @{handle}’s scan</span>
-          <div role="group" aria-label={`Local reactions to @${handle}’s scan`}>
-            {reactions.map(({ id, label, icon: Icon }) => <button key={id} type="button" data-reaction={id} aria-pressed={activeReactions.includes(id)} onClick={() => onReact(handle, id)}>
-              <Icon aria-hidden="true" size={16} />{label}
-            </button>)}
-          </div>
-        </div>
-        {highlights.length > 0 && activeReactions.includes('useful') && onPlanIdea && (
-          <div className="profile-plan-prompt">
-            <button type="button" className="text-button" onClick={() => onPlanIdea(highlights[0].text, handle)}>
-              Save an idea to try ↗
-            </button>
-          </div>
-        )}
-      </div>;
-    })}
-  </section>
   </>;
 }
