@@ -1,13 +1,39 @@
-# Touch Grass
+<p align="center">
+  <img src="public/touch-grass-logo.png" width="128" alt="">
+</p>
 
-Touch Grass spots climate-friendly actions in Instagram posts, gives them a little encouragement, and lets you keep the actions you confirm in a private journal. The extension handles scanning. The dashboard includes a private journal, Climate Wrapped, and side-by-side comparisons of Instagram profiles you have scanned.
+<h1 align="center">Touch Grass</h1>
+
+<p align="center"><strong>A climate journal that starts on Instagram.</strong></p>
+
+<p align="center">
+  <a href="#try-the-demo">Try the demo</a> ·
+  <a href="#install-the-extension">Install the extension</a> ·
+  <a href="#scan-review-recap">See how it works</a> ·
+  <a href="#privacy-and-limits">Privacy and limits</a>
+</p>
+
+Touch Grass looks for climate-friendly actions and moments of connection with nature in Instagram posts. Review the suggestions, save actions you confirm, and see how your journal grows over time.
+
+![Touch Grass Overview with logged actions, a day streak, and a monthly activity chart. The demo banner identifies these as fictional actions.](docs/readme/overview.png)
+
+## Try the demo
+
+You'll need Node.js 22.9 or newer. Run these commands, then open [the local dashboard](http://127.0.0.1:5173).
+
+```sh
+npm ci
+npm run dev
+```
+
+The demo opens with fictional actions ready to explore. Try **Climate Wrapped** for a recap or **Start my journal** for an empty personal journal. The demo runs without an Instagram sign-in or API key.
 
 ## Install the extension
 
-Use Node.js 22.9 or newer.
+From a fresh checkout:
 
 ```sh
-npm install
+npm ci
 cp .env.example .env
 npm run build
 ```
@@ -21,6 +47,12 @@ Version 0.5 retains the original Firefox add-on ID and storage keys. Reload the 
 
 ## Scan, review, recap
 
+<p align="center">
+  <img src="docs/readme/widget.png" width="356" alt="Touch Grass widget showing dated observations from a fictional Instagram profile.">
+</p>
+
+*The extension widget on a fictional profile with simulated scan results.*
+
 1. Open an Instagram profile. Click **Scan posts** beside the profile photo. Touch Grass checks up to 10 accessible grid posts, including pins, with a limit of five photos per post and 50 per scan. The scan sends new or edited posts' compressed photos and captions to OpenRouter. Carousel collection advances the post slides and selects the largest allowed Instagram image URL from each photo’s srcset when available. Restricted posts, unloaded slides, or changed carousel controls can leave fewer than five photos available. Images are compressed before analysis; videos contribute covers only.
 2. Look for checkmarks on scanned tiles. A visible grid change clears the checkmark. Opening a previously scanned post can also reveal an edited caption. **Scan for changes** compares the readable caption and media identifiers before reusing the old finding. Unchanged posts can reuse their finding and fetch any missing photo previews.
 3. The widget lists actions by post date. Click **Saved to journal** to open **Instagram observations**. Click the thumbnail on a journal or Community card to see previews of the photos collected for that post. The extension keeps compressed previews in a limited local cache and prioritizes newer scans. Rescan older posts to add previews when Instagram supplies the photos. Observations stay separate from your personal actions and recap.
@@ -28,7 +60,7 @@ Version 0.5 retains the original Firefox add-on ID and storage keys. Reload the 
 
 Use **Widget size** (⤢) beside the close button to switch between **Standard**, **Large**, and **Extra large**. Larger sizes increase the text and the space for scan results. The widget fits the available width and remembers the setting in this browser.
 
-Use `npm run dev` for the web app on `http://127.0.0.1:5173`. The browser version opens a clearly labelled fictional demo. Use **Start my journal** for an empty personal journal. The extension and the website have separate private storage. To bring actions from the extension to the website, export your personal journal JSON in **Settings & data** and use **Import personal actions** on the site. Import restores actions, including actions you confirmed from Instagram. Scan evidence remains in the original journal.
+The extension and web app use separate browser storage. To move logged actions to the web app, export your personal journal JSON in **Settings & data**, then choose **Import personal actions** in the web app. Scan evidence stays in the original journal.
 
 ## Compare your actions with climate facts
 
@@ -48,7 +80,11 @@ For a private nudge, open **Journal → Changes to try**, choose one thing you c
 
 ## Compare scanned Instagram profiles
 
-Open **My Instagram profile** at the bottom of the sidebar and enter your handle. This is a local preference and requires no sign-in or account verification. Scan your profile and up to two peers, then select the peers in **Community** under **Compare profiles**. The table counts how many scanned posts mention or depict each activity. The reactions you add are private to your journal. Use the extension dashboard to compare its scans.
+![Animated Community comparison showing bars fill for three fictional profiles. Rows compare posts checked, coastal views, sunsets, greenery, wildlife, and walking.](docs/readme/community.gif)
+
+*Fictional profiles and scan results. [View the still image](docs/readme/community.png).*
+
+Open **My Instagram profile** at the bottom of the sidebar and enter your handle. This is a local preference and requires no sign-in or account verification. Scan your profile and up to two peers, then select the peers in **Community** under **Compare profiles**. The bars count scanned posts or Highlights that mention or depict each activity or photo theme. **Posts checked** shows how large a sample each profile contributes. The reactions you add are private to your journal. Use the extension dashboard to compare its scans.
 
 Overview shows the longest run of consecutive days with a journal action in the selected period.
 
